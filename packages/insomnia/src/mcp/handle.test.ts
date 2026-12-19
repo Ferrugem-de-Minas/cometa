@@ -4,8 +4,8 @@ import { database as db } from '../common/database';
 import * as models from '../models';
 import type { Request } from '../models/request';
 import { loadCollection } from './collection';
-import { handle, type McpApp } from './mcp';
-import TOOLS from './mcp-tools.json';
+import { handle, type McpApp } from './handle';
+import TOOLS from './tools.json';
 import { TOOL_NAMES } from './tools';
 
 const hex = (n: number) => n.toString(16).padStart(8, '0') + 'f'.repeat(24);
@@ -21,7 +21,7 @@ beforeEach(async () => {
   await models.workspace.create({ _id: wrk, name: `Loja ${n}`, parentId: 'proj_x', scope: 'collection' });
   await models.requestGroup.create({ _id: `fld_${hex(n)}`, name: 'Clientes', parentId: wrk });
   await models.request.create({ _id: `req_${hex(n)}`, name: 'Listar', parentId: wrk, url: 'https://x.com/clientes?token=abc', headers: [{ name: 'Cookie', value: 'sid=1' }] });
-  app = { open: vi.fn(), openIn: vi.fn(), refresh: vi.fn(), confirm: vi.fn(async () => true), send: vi.fn(), readBody: vi.fn() } as any;
+  app = { openIn: vi.fn(), refresh: vi.fn(), confirm: vi.fn(async () => true), send: vi.fn(), readBody: vi.fn() } as any;
 });
 
 describe('mcp', () => {
@@ -87,5 +87,54 @@ describe('mcp', () => {
     expect(text).toContain('200 OK em 12 ms');
     expect(text).toContain('"nome":"Ana"');
     expect(text).not.toMatch(/xyz|sid=9/);
+  });
+
+  it('edita só o que foi pedido e recusa a marca de oculto', async () => {
+    const id = `req_${hex(counter).slice(0, 8)}`;
+    await expect(handle('editar_rota', { colecao: wrk, id, cabecalhos: { Cookie: '‹oculto›' } }, app)).rejects.toThrow('não vê');
+    await handle('editar_rota', { colecao: wrk, id, cabecalhos: { Accept: 'text/plain' }, params: { q: 1 } }, app);
+    expect(await models.request.getById(`req_${hex(counter)}`)).toMatchObject({
+      headers: [{ name: 'Cookie', value: 'sid=1' }, { name: 'Accept', value: 'text/plain' }], parameters: [{ name: 'q', value: '1' }],
+    });
+  });
+
+  it('traz de volta o que foi excluído, com o conteúdo', async () => {
+    const id = hex(counter).slice(0, 8);
+    await models.request.create({ name: 'Dentro', parentId: `fld_${hex(counter)}`, authentication: { type: 'bearer', token: 't' } as any });
+    await handle('excluir', { colecao: wrk, ids: [`fld_${id}`, `req_${id}`] }, app);
+    expect(await names()).toEqual([]);
+    await handle('desfazer', { colecao: wrk }, app);
+    expect(await names()).toEqual(['Clientes', 'Dentro', 'Listar']);
+    const [doc] = await db.find<Request>('Request', { name: 'Dentro', parentId: `fld_${hex(counter)}` } as any);
+    expect(doc.authentication).toMatchObject({ token: 't' });
+  });
+
+  it('o desfazer respeita o que o usuário mudou depois', async () => {
+    const id = hex(counter).slice(0, 8);
+    await handle('criar_pasta', { colecao: wrk, nome: 'Nova' }, app);
+    await handle('renomear', { colecao: wrk, itens: [{ id: `req_${id}`, nome: 'IA' }] }, app);
+    const [folder] = await db.find<any>('RequestGroup', { parentId: wrk, name: 'Nova' } as any);
+    await models.request.create({ name: 'Minha', parentId: folder._id });
+    const doc = (await models.request.getById(`req_${hex(counter)}`))!;
+    await db.update({ ...doc, name: 'Meu nome', modified: doc.modified + 1 });
+    expect(await handle('desfazer', { colecao: wrk }, app)).toContain('2 item(ns) ficaram');
+    expect(await names()).toEqual(['Clientes', 'Meu nome', 'Minha', 'Nova']);
+  });
+
+  it('não alcança outra coleção nem põe a pasta dentro dela mesma', async () => {
+    const id = hex(counter).slice(0, 8);
+    await handle('ver_colecao', { colecao: `wrk_${hex(1)}` }, app);
+    if (counter > 1) {
+      await expect(handle('excluir', { colecao: wrk, ids: [`req_${hex(1).slice(0, 8)}`] }, app)).rejects.toThrow('não existe');
+    }
+    await expect(handle('mover', { colecao: wrk, ids: [`fld_${id}`], pasta: `fld_${id}` }, app)).rejects.toThrow('dentro dela mesma');
+  });
+
+  it('cria ambiente e define variável nos dois formatos', async () => {
+    const text = await handle('criar_ambiente', { colecao: wrk, nome: 'local', variaveis: { base_url: 'http://localhost' } }, app);
+    await handle('definir_variavel', { colecao: wrk, ambiente: text.split(' ').pop(), nome: 'porta', valor: '3000' }, app);
+    const env = (await loadCollection(wrk)).environments.find(e => e.name === 'local')!;
+    expect(env.data).toEqual({ base_url: 'http://localhost', porta: '3000' });
+    expect(env.kvPairData?.map(p => p.name)).toEqual(['base_url', 'porta']);
   });
 });

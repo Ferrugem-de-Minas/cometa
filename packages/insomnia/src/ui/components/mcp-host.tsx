@@ -4,7 +4,7 @@ import React, { type FC, useEffect, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useNavigate, useRevalidator } from 'react-router-dom';
 
-import { handle, type McpApp } from '../../ai/mcp';
+import { handle, type McpApp } from '../../mcp/handle';
 import * as models from '../../models';
 import { Icon } from './icon';
 
@@ -31,7 +31,6 @@ export const McpHost: FC = () => {
     const open = new Map<string, () => void>();
 
     const app = (callId: string): McpApp => ({
-      open: () => { },
       refresh: () => router.current.revalidate(),
       openIn: async (workspaceId, requestId) => {
         const workspace = await models.workspace.getById(workspaceId);

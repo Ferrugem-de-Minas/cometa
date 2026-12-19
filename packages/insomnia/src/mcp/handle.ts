@@ -5,10 +5,10 @@ import type { Project } from '../models/project';
 import type { Request } from '../models/request';
 import type { Response as SavedResponse } from '../models/response';
 import type { Workspace } from '../models/workspace';
-import { type Collection, isFolder, isHttp, loadCollection, outline, StableAliases } from './collection';
+import { Aliases, type Collection, isFolder, isHttp, loadCollection, outline } from './collection';
+import { addResults, type Entry, journalFor, undo, undoable } from './history';
 import { maskBody, maskText, maskUrl, maskValue } from './secrets';
-import { type AppActions, getSession } from './session';
-import { type Result, runActions, TOOL_NAMES } from './tools';
+import { type Result, runTool, TOOL_NAMES } from './tools';
 
 /** Abaixo do limite de resposta do Claude Code (25 mil tokens). */
 const PAGE = 40_000;
@@ -18,7 +18,8 @@ const MAX_BODY = 12_000;
 
 export type Confirm = (title: string, items: string[], yes: string) => Promise<boolean>;
 
-export interface McpApp extends AppActions {
+export interface McpApp {
+  refresh: () => void;
   /** Abre uma rota de qualquer coleção. */
   openIn: (workspaceId: string, requestId: string) => Promise<void>;
   confirm: Confirm;
@@ -27,16 +28,25 @@ export interface McpApp extends AppActions {
   readBody: (response: SavedResponse) => Promise<string>;
 }
 
-const aliases = new StableAliases();
+const aliases = new Aliases();
 
 // Um pedido de cada vez: o próximo enxerga o resultado do anterior.
 let queue: Promise<unknown> = Promise.resolve();
 
-export function handle(tool: string, args: Record<string, any>, app: McpApp): Promise<string> {
-  const result = queue.then(() => dispatch(tool, args ?? {}, app));
+function enqueue<T>(work: () => Promise<T>): Promise<T> {
+  const result = queue.then(work);
   queue = result.catch(() => { });
   return result;
 }
+
+export const handle = (tool: string, args: Record<string, any> | undefined, app: McpApp) => enqueue(() => dispatch(tool, args ?? {}, app));
+
+/** O "Desfazer" da tela, na mesma fila dos pedidos. */
+export const undoFromScreen = (entry: Entry) => enqueue(async () => {
+  if (undoable(entry.collectionId) === entry) {
+    await undo(entry);
+  }
+});
 
 async function dispatch(tool: string, args: Record<string, any>, app: McpApp): Promise<string> {
   if (tool === 'listar_colecoes') {
@@ -50,10 +60,12 @@ async function dispatch(tool: string, args: Record<string, any>, app: McpApp): P
     case 'enviar_requisicao':
       return send(c, args, app);
     case 'desfazer': {
-      const kept = await getSession(c.id).undoExternal(app);
-      if (kept === null) {
-        throw new Error('não há mudança do terminal para desfazer agora nesta coleção');
+      const last = undoable(c.id);
+      if (!last) {
+        throw new Error('não há mudança do terminal para desfazer nesta coleção');
       }
+      const kept = await undo(last);
+      app.refresh();
       return `desfeito${kept ? `; ${kept} item(ns) ficaram como estão, porque mudaram depois` : ''}`;
     }
     default:
@@ -61,32 +73,37 @@ async function dispatch(tool: string, args: Record<string, any>, app: McpApp): P
         throw new Error(`ferramenta desconhecida: ${tool}`);
       }
   }
-  const journal = getSession(c.id).externalJournal();
+  const journal = journalFor(c.id);
   const before = journal.size;
-  const results = await runActions([{ ferramenta: tool, args }], {
-    workspaceId: c.id,
-    aliases,
-    journal,
-    confirm: (title, items) => app.confirm(title, items, 'Excluir'),
-    open: id => app.openIn(c.id, id),
-  });
-  // Um erro só aparece no histórico se algo chegou a mudar.
-  if (!READ_ONLY.includes(tool) && (results[0].ok || journal.size > before)) {
-    getSession(c.id).external(results, journal);
-    app.refresh();
+  try {
+    const result = await runTool(tool, args, {
+      aliases,
+      journal,
+      confirm: (title, items) => app.confirm(title, items, 'Excluir'),
+      open: id => app.openIn(c.id, id),
+    }, c);
+    if (!READ_ONLY.includes(tool)) {
+      addResults(c, [result], journal);
+    }
+    return result.text;
+  } catch (err) {
+    // O que chegou a mudar antes do erro também precisa poder ser desfeito.
+    if (journal.size > before) {
+      addResults(c, [{ text: '', label: `${tool}: ${err instanceof Error ? err.message : err}`, icon: 'triangle-exclamation' }], journal);
+    }
+    throw err;
+  } finally {
+    if (!READ_ONLY.includes(tool)) {
+      app.refresh();
+    }
   }
-  const [result] = results;
-  if (!result.ok) {
-    throw new Error(result.text);
-  }
-  return result.text;
 }
 
 async function collections() {
   const [workspaces, projects] = await Promise.all([db.all<Workspace>(models.workspace.type), db.all<Project>(models.project.type)]);
   return workspaces
     .filter(w => w.scope === 'collection' || w.scope === 'design')
-    .map(w => ({ id: w._id, alias: aliases.of(w._id, ''), name: w.name, project: projects.find(p => p._id === w.parentId)?.name || '' }));
+    .map(w => ({ id: w._id, alias: aliases.of(w._id), name: w.name, project: projects.find(p => p._id === w.parentId)?.name || '' }));
 }
 
 async function listCollections() {
@@ -160,9 +177,9 @@ async function send(c: Collection, args: Record<string, any>, app: McpApp): Prom
       status = `erro: ${err instanceof Error ? err.message : err}`;
       out.push(`${alias} ${doc.method} ${doc.name}: ${maskText(status)}`);
     }
-    results.push({ ok: !status.startsWith('erro'), text: '', label: `Enviou ${doc.name}: ${status}`, icon: 'paper-plane', openId: doc._id });
+    results.push({ text: '', label: `Enviou ${doc.name}: ${status}`, icon: 'paper-plane' });
   }
-  getSession(c.id).external(results, getSession(c.id).externalJournal());
+  addResults(c, results, journalFor(c.id));
   app.refresh();
   return out.join('\n\n');
 }

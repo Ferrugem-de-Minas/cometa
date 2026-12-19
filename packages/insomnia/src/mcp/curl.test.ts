@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractCurls, parseCurl } from './curl';
+import { parseCurl } from './curl';
 import { HIDDEN, maskBody, maskUrl, maskValue } from './secrets';
 
 describe('parseCurl', () => {
@@ -39,16 +39,11 @@ describe('parseCurl', () => {
     expect(parseCurl("curl http://h.com/f -H 'Content-Type: text/plain' --data-raw $'linha\\n\\'x\\' \\u00e9'").body.text).toBe("linha\n'x' é");
     expect(parseCurl('curl http://h.com/f -d @corpo.json').warnings).toHaveLength(1);
   });
-});
 
-describe('extractCurls', () => {
-  it('troca só os comandos de verdade e guarda o texto em volta', () => {
-    const urls: string[] = [];
-    const mark = (c: { url: string }) => `[${urls.push(c.url)}]`;
-    expect(extractCurls('cria a partir do curl que passei:\ncurl https://a.com/x \\\n -H "A: b"\ne também `curl http://b.com` na pasta Y', mark))
-      .toBe('cria a partir do curl que passei:\n[1]\ne também `[2]` na pasta Y');
-    expect(urls).toEqual(['https://a.com/x', 'http://b.com']);
-    expect(extractCurls('curl https://a.com/x coloca em Alunos', mark)).toBe('[3] coloca em Alunos');
+  it('recusa o que não é um cURL inteiro', () => {
+    expect(() => parseCurl('wget http://h.com')).toThrow('começar com curl');
+    expect(() => parseCurl("curl 'http://h.com")).toThrow('aspas');
+    expect(() => parseCurl('curl -X GET')).toThrow('URL');
   });
 });
 

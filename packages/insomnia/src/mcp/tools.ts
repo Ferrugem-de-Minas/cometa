@@ -1,4 +1,4 @@
-/** As ações que o Claude pode pedir. Só alcançam a coleção aberta. */
+/** As ações que mudam ou leem uma coleção. A descrição para o Claude fica em tools.json. */
 import { v4 as uuid } from 'uuid';
 
 import { JSON_ORDER_PREFIX } from '../common/constants';
@@ -7,73 +7,35 @@ import * as models from '../models';
 import { type Environment, EnvironmentKvPairDataType, EnvironmentType } from '../models/environment';
 import type { Request, RequestBody, RequestHeader, RequestParameter } from '../models/request';
 import type { RequestGroup } from '../models/request-group';
-import { type Aliases, type Collection, describe, isFolder, isHttp, type Item, loadCollection } from './collection';
+import { type Aliases, type Collection, describe, isFolder, isHttp, type Item } from './collection';
 import { parseCurl } from './curl';
 import type { Journal } from './journal';
 import { HIDDEN } from './secrets';
 
-export interface Action {
-  ferramenta: string;
-  args: Record<string, any>;
-}
-
 export interface Result {
-  ok: boolean;
   /** Resposta que volta para o Claude. */
   text: string;
-  /** O que aparece no chat. */
+  /** O que aparece no histórico. */
   label: string;
   icon: string;
-  /** Rota para o botão "Abrir". */
-  openId?: string;
 }
 
 export interface ToolContext {
-  workspaceId: string;
   aliases: Aliases;
   journal: Journal;
   confirm: (title: string, items: string[]) => Promise<boolean>;
   open: (requestId: string) => void;
 }
 
-/** Documentação das ferramentas, que vai no pedido ao Claude. */
-export const TOOLS_HELP = `ver_rota {ids:[...]} — mostra parâmetros, cabeçalhos, corpo e autenticação.
-criar_pasta {nome, pasta?, ref?}
-criar_rota {nome, metodo, url, pasta?, params?:{nome:valor}, cabecalhos?:{nome:valor}, corpo?:{tipo:"application/json", texto}, bearer?, descricao?, ref?}
-criar_rota_de_curl {curl:"c1", nome, pasta?, url?, cabecalhos?, params?, corpo?, bearer?, descricao?, ref?} — copia o cURL inteiro, inclusive os segredos que você não vê; os outros campos trocam o que veio nele.
-editar_rota {id, nome?, metodo?, url?, params?, cabecalhos?, corpo?, bearer?, descricao?}
-renomear {itens:[{id, nome}]} — rotas e pastas.
-mover {ids:[...], pasta} — rotas e pastas; pasta "raiz" é o topo da coleção.
-ordenar {ids:[...]} — põe nessa ordem itens que já estão na mesma pasta.
-duplicar {id, nome?, pasta?, ref?}
-excluir {ids:[...]} — o app pede a confirmação do usuário; não pergunte antes.
-definir_variavel {ambiente:"e1", nome, valor}
-criar_ambiente {nome, variaveis?:{nome:valor}}
-abrir_rota {id}`;
-
-export const TOOL_NAMES = [...TOOLS_HELP.matchAll(/^(\w+) \{/gm)].map(m => m[1]);
-
-class ToolError extends Error {}
 const fail = (message: string): never => {
-  throw new ToolError(message);
+  throw new Error(message);
 };
 
-export async function runActions(actions: Action[], ctx: ToolContext): Promise<Result[]> {
-  const results: Result[] = [];
-  for (const action of actions) {
-    try {
-      if (JSON.stringify(action.args ?? {}).includes(HIDDEN)) {
-        fail(`"${HIDDEN}" marca um valor que você não vê. Não escreva essa marca; deixe de fora o campo que não vai mudar`);
-      }
-      const tool = tools[action.ferramenta] ?? fail('ferramenta desconhecida');
-      // Recarrega a cada ação: a anterior pode ter criado ou movido algo.
-      results.push({ ok: true, ...(await tool(action.args ?? {}, ctx, await loadCollection(ctx.workspaceId))) });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      results.push({ ok: false, text: `erro em ${action.ferramenta}: ${message}`, label: `${action.ferramenta}: ${message}`, icon: 'triangle-exclamation' });
-    }
+export async function runTool(name: string, args: Record<string, any>, ctx: ToolContext, c: Collection): Promise<Result> {
+  if (JSON.stringify(args).includes(HIDDEN)) {
+    fail(`"${HIDDEN}" marca um valor que você não vê. Não escreva essa marca; deixe de fora o campo que não vai mudar`);
   }
-  return results;
+  return tools[name](args, ctx, c);
 }
 
 // ---------- leitura dos argumentos ----------
@@ -165,21 +127,17 @@ function requestPatch(args: Record<string, any>, base: { headers: RequestHeader[
 
 // ---------- ferramentas ----------
 
-type Tool = (args: Record<string, any>, ctx: ToolContext, c: Collection) => Promise<Omit<Result, 'ok'>>;
+type Tool = (args: Record<string, any>, ctx: ToolContext, c: Collection) => Promise<Result>;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const folderName = (c: Collection, id: string) => (id === c.id ? 'raiz da coleção' : c.items.get(id)!.name);
 
-async function created(doc: Request, args: Record<string, any>, ctx: ToolContext, c: Collection, extra = '') {
-  const alias = ctx.aliases.of(doc._id, 'r');
-  if (args.ref) {
-    ctx.aliases.also(String(args.ref), doc._id);
-  }
+function created(doc: Request, ctx: ToolContext, c: Collection, extra = ''): Result {
+  const alias = ctx.aliases.of(doc._id);
   return {
     text: `criada ${alias} ${doc.method} "${doc.name}"${extra}`,
     label: `Criou ${doc.method} ${doc.name} em ${folderName(c, doc.parentId)}`,
     icon: 'plus',
-    openId: doc._id,
   };
 }
 
@@ -196,10 +154,7 @@ const tools: Record<string, Tool> = {
   async criar_pasta(args, ctx, c) {
     const parentId = folderId(c, ctx, args.pasta);
     const doc = await ctx.journal.create<RequestGroup>(models.requestGroup.type, { name: str(args.nome, 'nome'), parentId, metaSortKey: lastKey(c, parentId) });
-    const alias = ctx.aliases.of(doc._id, 'f');
-    if (args.ref) {
-      ctx.aliases.also(String(args.ref), doc._id);
-    }
+    const alias = ctx.aliases.of(doc._id);
     return { text: `criada a pasta ${alias} "${doc.name}"`, label: `Criou a pasta ${doc.name}`, icon: 'folder-plus' };
   },
 
@@ -208,13 +163,11 @@ const tools: Record<string, Tool> = {
     str(args.nome, 'nome');
     str(args.url, 'url');
     const patch = requestPatch(args, { headers: [], parameters: [], body: {} });
-    return created(await ctx.journal.create<Request>(models.request.type, { method: 'GET', ...patch, parentId, metaSortKey: lastKey(c, parentId) }), args, ctx, c);
+    return created(await ctx.journal.create<Request>(models.request.type, { method: 'GET', ...patch, parentId, metaSortKey: lastKey(c, parentId) }), ctx, c);
   },
 
   async criar_rota_de_curl(args, ctx, c) {
-    // No chat vem o apelido (c1); pelo MCP, o comando inteiro.
-    const curl = ctx.aliases.curls.get(String(args.curl))
-      ?? (/^\s*(\$\s*)?curl\s/.test(args.curl) ? parseCurl(args.curl.replace(/^\s*(\$\s*)?/, '')) : fail(`não existe o cURL "${args.curl}"`));
+    const curl = parseCurl(str(args.curl, 'curl'));
     const parentId = folderId(c, ctx, args.pasta);
     const { method, url, parameters, headers, authentication, body, warnings } = curl;
     const doc = await ctx.journal.create<Request>(models.request.type, {
@@ -223,7 +176,7 @@ const tools: Record<string, Tool> = {
       parentId,
       metaSortKey: lastKey(c, parentId),
     });
-    return created(doc, args, ctx, c, warnings.length ? `. Avise: ${warnings.join('; ')}` : '');
+    return created(doc, ctx, c, warnings.length ? `. Avise: ${warnings.join('; ')}` : '');
   },
 
   async editar_rota(args, ctx, c) {
@@ -236,7 +189,7 @@ const tools: Record<string, Tool> = {
       fail('nada para mudar');
     }
     const after = await ctx.journal.update<Request>(doc, patch);
-    return { text: `${args.id} alterada`, label: `Editou ${after.name}`, icon: 'pencil', openId: doc._id };
+    return { text: `${args.id} alterada`, label: `Editou ${after.name}`, icon: 'pencil' };
   },
 
   async renomear(args, ctx, c) {
@@ -296,14 +249,10 @@ const tools: Record<string, Tool> = {
       }
     }
     const copy = await ctx.journal.duplicate<Item>(doc, { name: args.nome ? str(args.nome, 'nome') : `${doc.name} (cópia)`, parentId, metaSortKey: lastKey(c, parentId) });
-    if (args.ref) {
-      ctx.aliases.also(String(args.ref), copy._id);
-    }
     return {
-      text: `criada a cópia ${ctx.aliases.of(copy._id, isFolder(copy) ? 'f' : 'r')} "${copy.name}"`,
+      text: `criada a cópia ${ctx.aliases.of(copy._id)} "${copy.name}"`,
       label: `Duplicou ${doc.name}`,
       icon: 'copy',
-      openId: isFolder(copy) ? undefined : copy._id,
     };
   },
 
@@ -339,7 +288,7 @@ const tools: Record<string, Tool> = {
     const env = await ctx.journal.create<Environment>(models.environment.type, {
       name: str(args.nome, 'nome'), parentId: base._id, environmentType: EnvironmentType.KVPAIR, ...withVariables(draft, variables),
     });
-    return { text: `criado o ambiente ${ctx.aliases.of(env._id, 'e')}`, label: `Criou o ambiente ${env.name}`, icon: 'code' };
+    return { text: `criado o ambiente ${ctx.aliases.of(env._id)}`, label: `Criou o ambiente ${env.name}`, icon: 'code' };
   },
 
   async abrir_rota(args, ctx, c) {
@@ -386,3 +335,5 @@ function withVariables(env: Pick<Environment, 'data' | 'dataPropertyOrder' | 'kv
   }
   return patch;
 }
+
+export const TOOL_NAMES = Object.keys(tools);

@@ -5,7 +5,6 @@
 //! sistema de arquivos, motor HTTP, WebSocket, Server-Sent Events, gRPC,
 //! janela de autorização OAuth etc.
 
-mod ai;
 mod fs;
 mod githttp;
 mod grpc;
@@ -80,7 +79,6 @@ pub fn run() {
         .manage(ws::WsState::default())
         .manage(sse::SseState::default())
         .manage(grpc::GrpcState::default())
-        .manage(ai::AiState::default())
         .manage(mcp::McpState::default())
         .invoke_handler(tauri::generate_handler![
             js_log,
@@ -108,11 +106,6 @@ pub fn run() {
             mock::mock_api,
             plugins::install_plugin,
             githttp::git_http,
-            ai::ai_status,
-            ai::ai_login,
-            ai::ai_login_code,
-            ai::ai_ask,
-            ai::ai_cancel,
             mcp::mcp_command,
             mcp::mcp_attention,
             mcp::mcp_ready,

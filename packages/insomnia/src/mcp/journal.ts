@@ -1,4 +1,4 @@
-/** Guarda como estava cada coisa antes do assistente mexer, para o "Desfazer". */
+/** Guarda como estava cada coisa antes de o terminal mexer, para o "Desfazer". */
 import { database as db } from '../common/database';
 import * as models from '../models';
 import type { BaseModel } from '../models';

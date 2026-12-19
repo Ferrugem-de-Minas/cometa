@@ -5,13 +5,13 @@
 //! - `cometa mcp` fala MCP pela entrada e saída padrão e repassa cada chamada ao soquete.
 //!   Responde mesmo com o app fechado, para o cliente não precisar reiniciar depois.
 //!
-//! Quem executa as ações é a interface (packages/insomnia/src/ai/mcp.ts).
+//! Quem executa as ações é a interface (packages/insomnia/src/mcp/handle.ts).
 
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
-const TOOLS: &str = include_str!("../../packages/insomnia/src/ai/mcp-tools.json");
+const TOOLS: &str = include_str!("../../packages/insomnia/src/mcp/tools.json");
 const INSTRUCTIONS: &str = "Controla o Cometa, um cliente de API para desktop, no app aberto. \
 Comece por listar_colecoes e ver_colecao: os ids que elas mostram (req_…, fld_…, env_…) são os que as outras ferramentas usam. \
 Junte vários itens numa chamada só quando a ferramenta aceita lista. \
@@ -64,7 +64,7 @@ fn answer(msg: &Value) -> Result<Option<Value>, Value> {
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": serde_json::from_str::<Value>(TOOLS).expect("mcp-tools.json inválido") }),
+        "tools/list" => json!({ "tools": serde_json::from_str::<Value>(TOOLS).expect("tools.json inválido") }),
         "tools/call" => return Err(json!({ "tool": msg["params"]["name"], "args": msg["params"]["arguments"] })),
         other => {
             let error = json!({ "code": -32601, "message": format!("método desconhecido: {other}") });

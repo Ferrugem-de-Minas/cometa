@@ -18,7 +18,7 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 | Server-Sent Events | Em Rust, com a lista de eventos em tempo real |
 | gRPC | Em Rust (tonic): unário, stream do servidor, stream do cliente, bidirecional, reflexão do servidor e Buf reflection |
 | Scripts | Pre-request e after-response (`insomnia.*`), testes e Collection Runner |
-| Assistente de IA | Chat com o Claude para organizar a coleção, criar rotas a partir de um cURL, renomear, mover e editar, com "Desfazer" |
+| MCP | O Claude Code do terminal organiza coleções, cria rotas (inclusive de cURL), edita e envia requisições no app aberto, com "Desfazer" |
 | Coleções, ambientes, design de API (OpenAPI), template tags | Como no Insomnia |
 | Importação/exportação | Insomnia, Postman (inclusive dump .zip), OpenAPI/Swagger, HAR, cURL, WSDL |
 | Mock servers | Servidor de mocks embutido em `http://127.0.0.1:4010` (compatível com o mockbin), com histórico de chamadas |
@@ -29,7 +29,7 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 ### Diferenças em relação ao Insomnia
 
 - Sem conta e sem nuvem: não há login, Cloud Sync nem colaboração. A IA da Kong saiu; no lugar
-  há o assistente descrito abaixo, que é opcional.
+  há o MCP descrito abaixo, que é opcional.
   A organização "Pessoal" e o selo "Local" substituem a conta.
 - Mocks "na nuvem" rodam no servidor embutido no próprio Cometa.
 - Git Sync usa a aba **Git** (URL do repositório, usuário e token de acesso). Os botões de login com
@@ -37,46 +37,30 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
   ou GitLab use um personal access token.
 - Plugins rodam dentro da janela do app. Plugins que dependem de módulos nativos do Node não funcionam.
 
-## Assistente de IA
+## Uso pelo terminal (MCP)
 
-O botão **Assistente**, no topo, abre um chat com o Claude sobre a coleção aberta. Exemplos:
-"organize as rotas soltas em pastas por assunto", "dê nomes claros às rotas" ou "adicione esta
-rota" com um cURL colado.
-
-- Usa a sua assinatura do Claude, pelo [Claude Code](https://claude.com/claude-code) instalado no
-  computador. Clique em **Conectar ao Claude** na primeira vez, se ainda não tiver feito login.
-- O Claude só pede ações; quem executa é o Cometa, e só na coleção aberta. Excluir pede
-  confirmação, e cada pedido tem um botão **Desfazer**. Ele não envia requisições.
-- O Claude recebe os nomes e as URLs da coleção, as variáveis dos ambientes e, quando precisa, os
-  detalhes de uma rota. Tokens, senhas e cookies são trocados por `‹oculto›` antes, pelo nome do
-  campo ou pelo formato do valor. Um segredo num campo de nome comum pode passar.
-- O cURL é lido dentro do app, então os segredos dele vão para a rota sem passar pelo Claude.
-- As respostas das requisições não são enviadas. A conversa some ao fechar o app.
-
-O código fica em `packages/insomnia/src/ai/` (leitura do cURL, ações, desfazer e conversa) e em
-`src-tauri/src/ai.rs` (chamada do Claude Code).
-
-### Pelo terminal (MCP)
-
-Enquanto está aberto, o Cometa também atende o Claude Code do terminal. Cadastre uma vez:
+Enquanto está aberto, o Cometa atende pedidos do [Claude Code](https://claude.com/claude-code) do terminal. Cadastre uma vez:
 
 ```bash
 claude mcp add --scope user cometa -- cometa mcp
 ```
 
-No AppImage, troque `cometa` pelo caminho do arquivo; o painel do Assistente mostra o comando
+No AppImage, troque `cometa` pelo caminho do arquivo; o botão **Claude**, no topo, mostra o comando
 pronto. Depois é só pedir: "leia as rotas deste backend e crie no Cometa as que faltam".
 
 - Com o app fechado, as ferramentas avisam que é preciso abri-lo.
 - **Excluir** e **enviar requisições** esperam a confirmação na janela do Cometa.
-- O painel do Assistente mostra o que foi feito, com **Desfazer** para o pedido inteiro.
-- Os segredos salvos são escondidos como no chat. O que você escrever no terminal, inclusive um
-  cURL com token, o Claude vê.
+- O botão **Claude** mostra o que foi feito, com **Desfazer** para o pedido inteiro. O histórico
+  some ao fechar o app.
+- O Claude recebe nomes, URLs, variáveis e, quando pede, os detalhes das rotas e as respostas dos
+  envios. Tokens, senhas e cookies viram `‹oculto›` antes, pelo nome do campo ou pelo formato do
+  valor; um segredo num campo de nome comum pode passar. O que você escrever no terminal,
+  inclusive um cURL com token, ele vê.
 - A comunicação é por um soquete local (`$XDG_RUNTIME_DIR/cometa.sock`) que só o seu usuário
   acessa. Não abre porta de rede.
 
-O código fica em `src-tauri/src/mcp.rs` e em `packages/insomnia/src/ai/mcp.ts`; as ferramentas
-são descritas em `mcp-tools.json`.
+O código fica em `src-tauri/src/mcp.rs` e em `packages/insomnia/src/mcp/`; as ferramentas
+são descritas em `tools.json`.
 
 ## Como rodar
 

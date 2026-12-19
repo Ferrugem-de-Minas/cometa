@@ -1,6 +1,6 @@
 /**
- * Leitor de cURL do assistente. O comando é lido aqui, por inteiro e sem perder nada;
- * o Claude só vê um resumo com os segredos escondidos (ver secrets.ts).
+ * Leitor de cURL do MCP. O importador do Insomnia perde "=" e "@" no corpo e confunde
+ * o valor de opções que não conhece com a URL.
  */
 import type { RequestBody, RequestHeader, RequestParameter } from '../models/request';
 
@@ -13,8 +13,6 @@ export interface CurlRequest {
   body: RequestBody;
   /** O que não deu para trazer do comando. */
   warnings: string[];
-  /** Texto solto depois do comando, na mesma linha. */
-  rest: string;
 }
 
 const SHORT_WITH_VALUE = new Set([...'XHdFubAeowmxcrTEKCDQUYyzPth']);
@@ -31,7 +29,7 @@ const LONG_NAMES: Record<string, string> = {
 const BROWSER_HEADER = /^(sec-ch-|sec-fetch-|content-length$|priority$|connection$|accept-encoding$)/i;
 
 /** Separa as palavras como um shell: aspas, $'…', barra invertida. Para no fim do comando. */
-export function tokenize(input: string): { tokens: string[]; end: number; closed: boolean } {
+function tokenize(input: string): string[] {
   const tokens: string[] = [];
   let word: string | null = null;
   let i = 0;
@@ -52,13 +50,13 @@ export function tokenize(input: string): { tokens: string[]; end: number; closed
       }
       word = (word ?? '') + (input[i + 1] ?? '');
       i += 2;
-    } else if (ch === '\n' || ch === '`') {
+    } else if (ch === '\n') {
       break;
     } else if (/\s/.test(ch)) {
       push();
       if (['&&', '||', '|', ';'].includes(tokens[tokens.length - 1])) {
         tokens.pop();
-        return { tokens, end: i, closed: true };
+        return tokens;
       }
       i++;
     } else if (ch === "'" || (ch === '$' && input[i + 1] === "'")) {
@@ -75,7 +73,7 @@ export function tokenize(input: string): { tokens: string[]; end: number; closed
         }
       }
       if (i >= input.length) {
-        return { tokens, end: i, closed: false };
+        throw new Error('o cURL tem aspas que não fecham');
       }
       word = (word ?? '') + text;
       i++;
@@ -91,7 +89,7 @@ export function tokenize(input: string): { tokens: string[]; end: number; closed
         }
       }
       if (i >= input.length) {
-        return { tokens, end: i, closed: false };
+        throw new Error('o cURL tem aspas que não fecham');
       }
       word = (word ?? '') + text;
       i++;
@@ -101,7 +99,7 @@ export function tokenize(input: string): { tokens: string[]; end: number; closed
     }
   }
   push();
-  return { tokens, end: i, closed: true };
+  return tokens;
 }
 
 function ansiEscape(s: string): [string, number] {
@@ -135,10 +133,10 @@ const looksLikeJson = (s: string) => {
 };
 
 export function parseCurl(command: string): CurlRequest {
-  return fromTokens(tokenize(command).tokens);
-}
-
-function fromTokens(tokens: string[]): CurlRequest {
+  const tokens = tokenize(command.trim().replace(/^\$\s+/, ''));
+  if (tokens[0] !== 'curl') {
+    throw new Error('o comando precisa começar com curl');
+  }
   const flags: { name: string; value: string }[] = [];
   const positional: string[] = [];
   for (let i = 1; i < tokens.length; i++) {
@@ -273,37 +271,5 @@ function fromTokens(tokens: string[]): CurlRequest {
   }
 
   const method = (all('request')[0] || (has('head') ? 'HEAD' : body.mimeType ? 'POST' : 'GET')).toUpperCase();
-  return { method, url, parameters, headers, authentication, body, warnings, rest: positional.join(' ') };
-}
-
-/**
- * Tira os comandos cURL de uma mensagem. Cada um vira uma marca no texto, dada por `mark`,
- * e "curl" como palavra comum ("um curl que passei") continua no texto.
- */
-export function extractCurls(text: string, mark: (curl: CurlRequest) => string): string {
-  let out = '';
-  let rest = text;
-  while (true) {
-    const found = /(^|[\s`(:$])curl(?=\s)/i.exec(rest);
-    if (!found) {
-      return out + rest;
-    }
-    const start = found.index + found[1].length;
-    let curl: CurlRequest | null = null;
-    let { tokens, end, closed } = tokenize(rest.slice(start));
-    if (!closed) {
-      // Aspas que nunca fecham: considera só a linha.
-      const line = rest.slice(start).split('\n')[0];
-      ({ tokens } = tokenize(line));
-      end = line.length;
-    }
-    try {
-      curl = fromTokens(tokens);
-    } catch {
-      // não é um comando
-    }
-    out += rest.slice(0, start);
-    out += curl ? mark(curl) + (curl.rest ? ` ${curl.rest}` : '') : rest.slice(start, start + 4);
-    rest = rest.slice(start + (curl ? end : 4));
-  }
+  return { method, url, parameters, headers, authentication, body, warnings };
 }

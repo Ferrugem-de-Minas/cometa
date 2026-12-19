@@ -1,4 +1,4 @@
-/** A coleção aberta, do jeito que o assistente a enxerga: apelidos curtos e segredos escondidos. */
+/** Uma coleção como o Claude a enxerga: apelidos curtos e segredos escondidos. */
 import { database as db } from '../common/database';
 import * as models from '../models';
 import type { Environment } from '../models/environment';
@@ -6,7 +6,6 @@ import type { GrpcRequest } from '../models/grpc-request';
 import type { Request } from '../models/request';
 import type { RequestGroup } from '../models/request-group';
 import type { WebSocketRequest } from '../models/websocket-request';
-import type { CurlRequest } from './curl';
 import { maskBody, maskText, maskUrl, maskValue } from './secrets';
 
 export type Route = Request | WebSocketRequest | GrpcRequest;
@@ -19,63 +18,31 @@ export const isHttp = (doc: { type: string }): doc is Request => doc.type === mo
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}…` : s);
 const line = (s: string, max: number) => cut(maskText(s.replace(/\s+/g, ' ').trim()), max);
 
-/** Apelidos (f1, r1, e1, c1) que valem pela conversa toda, no lugar dos ids compridos. */
+/**
+ * Apelidos no lugar dos ids compridos: o começo do próprio id. Continuam valendo depois de
+ * reabrir o app, então um apelido antigo nunca aponta para outra rota.
+ */
 export class Aliases {
   private ids = new Map<string, string>();
   private names = new Map<string, string>();
-  private count: Record<string, number> = {};
-  readonly curls = new Map<string, CurlRequest>();
 
-  of(id: string, letter: string): string {
+  of(id: string): string {
     let name = this.names.get(id);
     if (!name) {
-      name = this.create(id, letter);
+      const short = id.replace(/^([a-z-]+_[0-9a-f]{8})[0-9a-f]+$/, '$1');
+      name = this.ids.has(short) ? id : short;
       this.names.set(id, name);
       this.ids.set(name, id);
     }
     return name;
   }
 
-  /** Nome escolhido pelo Claude para algo que ele acabou de criar. */
-  also(name: string, id: string) {
-    if (!this.ids.has(name)) {
-      this.ids.set(name, id);
-    }
-  }
-
   id(name: string) {
     return this.ids.get(name);
   }
 
-  addCurl(curl: CurlRequest) {
-    const name = this.next('c');
-    this.curls.set(name, curl);
-    return name;
-  }
-
-  protected create(_id: string, letter: string) {
-    return this.next(letter);
-  }
-
-  private next(letter: string) {
-    this.count[letter] = (this.count[letter] || 0) + 1;
-    return `${letter}${this.count[letter]}`;
-  }
-}
-
-/**
- * Para quem chama de fora (MCP): o começo do próprio id. Continua valendo depois de
- * reabrir o app, então um apelido antigo nunca aponta para outra rota.
- */
-export class StableAliases extends Aliases {
-  protected create(id: string) {
-    const short = id.replace(/^([a-z-]+_[0-9a-f]{8})[0-9a-f]+$/, '$1');
-    return this.id(short) ? id : short;
-  }
-
   add(c: Collection) {
-    [...c.items.keys(), ...c.environments.map(e => e._id)].forEach(id => this.of(id, ''));
-    return this;
+    [...c.items.keys(), ...c.environments.map(e => e._id)].forEach(id => this.of(id));
   }
 }
 
@@ -123,26 +90,25 @@ export async function loadCollection(workspaceId: string): Promise<Collection> {
 const method = (doc: Route) => (isHttp(doc) ? doc.method : doc.type === models.grpcRequest.type ? 'gRPC' : 'WS');
 
 export interface OutlineOptions {
-  openId?: string;
   /** Só o que está dentro desta pasta. */
   folderId?: string;
   /** Só estas rotas, com as pastas delas. */
   only?: (doc: Route) => boolean;
 }
 
-export function outline(c: Collection, aliases: Aliases, { openId, folderId, only }: OutlineOptions = {}): string {
+export function outline(c: Collection, aliases: Aliases, { folderId, only }: OutlineOptions = {}): string {
   const out = [`Coleção: ${line(c.name, 100)}`];
   const shown = (doc: Item): boolean => !only || (isFolder(doc) ? (c.children.get(doc._id) || []).some(shown) : only(doc));
   const walk = (parent: string, depth: number) => {
     for (const doc of (c.children.get(parent) || []).filter(shown)) {
       const pad = '  '.repeat(depth);
       if (isFolder(doc)) {
-        out.push(`${pad}${aliases.of(doc._id, 'f')} [pasta] ${line(doc.name, 100)}`);
+        out.push(`${pad}${aliases.of(doc._id)} [pasta] ${line(doc.name, 100)}`);
         walk(doc._id, depth + 1);
       } else {
         const name = line(doc.name, 120);
         const url = line(maskUrl(doc.url || ''), 160);
-        out.push(`${pad}${aliases.of(doc._id, 'r')} ${method(doc)} ${name}${url && url !== name ? ` | ${url}` : ''}${doc._id === openId ? '  ← aberta na tela' : ''}`);
+        out.push(`${pad}${aliases.of(doc._id)} ${method(doc)} ${name}${url && url !== name ? ` | ${url}` : ''}`);
       }
     }
   };
@@ -154,7 +120,7 @@ export function outline(c: Collection, aliases: Aliases, { openId, folderId, onl
   for (const env of c.environments) {
     const vars = Object.entries(env.data || {}).map(([k, v]) => `${k}=${cut(maskValue(k, v), 120)}`);
     const tags = [env.parentId === c.id && 'base', env._id === c.activeEnvironmentId && 'ativo'].filter(Boolean).join(', ');
-    out.push(`${aliases.of(env._id, 'e')} ${line(env.name, 60)}${tags ? ` (${tags})` : ''}: ${vars.join('; ') || 'sem variáveis'}`);
+    out.push(`${aliases.of(env._id)} ${line(env.name, 60)}${tags ? ` (${tags})` : ''}: ${vars.join('; ') || 'sem variáveis'}`);
   }
   return out.join('\n');
 }
