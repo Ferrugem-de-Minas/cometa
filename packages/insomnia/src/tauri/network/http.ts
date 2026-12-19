@@ -162,8 +162,9 @@ export async function curlRequest(options: any) {
         },
         sendCookies: !!req.settingSendCookies,
         cookies: jarCookies.map((c: any) => ({
-          key: c.key,
-          value: c.value,
+          key: c.key || '',
+          // O tough-cookie não grava campos com o valor padrão: cookie vazio vem sem `value`.
+          value: c.value ?? '',
           domain: c.domain || '',
           path: c.path || '/',
           secure: !!c.secure,
@@ -171,7 +172,7 @@ export async function curlRequest(options: any) {
           hostOnly: !!c.hostOnly,
           expires: c.expires && !isNaN(new Date(c.expires).getTime()) ? new Date(c.expires).toUTCString() : null,
         })),
-        extraCookies: extraCookies.map((c: any) => [c.name, c.value]),
+        extraCookies: extraCookies.map((c: any) => [c.name || '', c.value ?? '']),
         auth: {
           type: auth.disabled || hasAuthHeader(req.headers || []) ? 'none' : auth.type || 'none',
           username: auth.username || '',
