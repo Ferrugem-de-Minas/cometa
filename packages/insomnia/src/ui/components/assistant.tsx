@@ -184,6 +184,7 @@ const Chat: FC<Props & { workspaceId: string; onSignedOut: () => void }> = ({ or
                 {example.trim()}
               </Button>
             ))}
+            <Terminal />
           </div>
         )}
         {session.entries.map((entry, i) => <EntryView key={i} entry={entry} session={session} app={app} />)}
@@ -221,17 +222,42 @@ const Chat: FC<Props & { workspaceId: string; onSignedOut: () => void }> = ({ or
   );
 };
 
+/** Como usar o Cometa pelo Claude Code do terminal (MCP). */
+const Terminal: FC = () => {
+  const [command, setCommand] = useState('');
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    invoke<string>('mcp_command').then(setCommand);
+  }, []);
+  return (
+    <div className="mt-2 pt-3 border-t border-solid border-[--hl-sm] flex flex-col gap-2 leading-normal">
+      <p className="text-[--hl]"><Icon icon="terminal" /> Também dá para pedir pelo Claude Code do terminal, com o Cometa aberto. Rode uma vez:</p>
+      <span className="p-2 rounded-sm bg-[--hl-xs] font-mono text-xs select-text break-all">{command}</span>
+      <Button
+        className={`${button} self-start`}
+        onPress={() => {
+          window.clipboard.writeText(command);
+          setCopied(true);
+        }}
+      >
+        <Icon icon="copy" /> {copied ? 'Copiado' : 'Copiar'}
+      </Button>
+    </div>
+  );
+};
+
 const EntryView: FC<{ entry: Entry; session: Session; app: AppActions }> = ({ entry, session, app }) => {
   switch (entry.kind) {
     case 'user':
-      return <div className="self-end max-w-[90%] max-h-48 overflow-y-auto rounded-md px-3 py-2 bg-[--hl-sm] whitespace-pre-wrap [overflow-wrap:anywhere] leading-normal select-text">{entry.text}</div>;
+      return <div className="flex-shrink-0 self-end max-w-[90%] max-h-48 overflow-y-auto rounded-md px-3 py-2 bg-[--hl-sm] whitespace-pre-wrap [overflow-wrap:anywhere] leading-normal select-text">{entry.text}</div>;
     case 'assistant':
       return <div className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-normal select-text">{rich(entry.text)}</div>;
     case 'error':
       return <div className="text-[--color-danger] [overflow-wrap:anywhere] leading-normal select-text">{entry.text}</div>;
     case 'results':
       return (
-        <ul className="flex flex-col gap-1 rounded-md border border-solid border-[--hl-sm] p-2 text-xs max-h-64 overflow-y-auto">
+        <ul className="flex-shrink-0 flex flex-col gap-1 rounded-md border border-solid border-[--hl-sm] p-2 text-xs max-h-64 overflow-y-auto">
+          {entry.external && <li className="flex items-center gap-2 text-[--hl]"><Icon icon="terminal" className="w-3" /> Pelo terminal</li>}
           {entry.results.map((r, i) => (
             <li key={i} className={`flex items-start gap-2 leading-normal ${r.ok ? '' : 'text-[--color-warning]'}`}>
               <Icon icon={r.icon as any} className="w-3 mt-1 flex-shrink-0 text-[--hl]" />

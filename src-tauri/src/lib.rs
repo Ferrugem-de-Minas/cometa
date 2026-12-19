@@ -9,6 +9,7 @@ mod ai;
 mod fs;
 mod githttp;
 mod grpc;
+pub mod mcp;
 mod mock;
 mod plugins;
 mod http;
@@ -80,6 +81,7 @@ pub fn run() {
         .manage(sse::SseState::default())
         .manage(grpc::GrpcState::default())
         .manage(ai::AiState::default())
+        .manage(mcp::McpState::default())
         .invoke_handler(tauri::generate_handler![
             js_log,
             restart_app,
@@ -111,6 +113,10 @@ pub fn run() {
             ai::ai_login_code,
             ai::ai_ask,
             ai::ai_cancel,
+            mcp::mcp_command,
+            mcp::mcp_attention,
+            mcp::mcp_ready,
+            mcp::mcp_reply,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -126,6 +132,7 @@ pub fn run() {
                 .disable_drag_drop_handler()
                 .build()?;
             let _ = handle.get_webview_window("main").map(|w| w.set_focus());
+            mcp::start(&handle);
             updater::start(&handle);
             Ok(())
         })
@@ -133,6 +140,7 @@ pub fn run() {
         .expect("erro ao iniciar o Cometa")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                mcp::stop();
                 updater::install_on_exit(app);
             }
         });

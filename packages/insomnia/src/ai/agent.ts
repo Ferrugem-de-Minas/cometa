@@ -94,7 +94,7 @@ export async function run({ conversation, ask, context, openRequestId, onMessage
   const ctx: ToolContext = { ...context, aliases: conversation.aliases };
   for (let step = 0; step < MAX_STEPS; step++) {
     const collection = await loadCollection(ctx.workspaceId);
-    const answer = await ask(SYSTEM, prompt(outline(collection, conversation.aliases, openRequestId), conversation.turns), SCHEMA);
+    const answer = await ask(SYSTEM, prompt(outline(collection, conversation.aliases, { openId: openRequestId }), conversation.turns), SCHEMA);
     if (cancelled()) {
       return;
     }

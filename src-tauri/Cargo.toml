@@ -20,7 +20,7 @@ tauri-plugin-clipboard-manager = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "http2", "charset", "gzip", "brotli", "deflate", "multipart", "stream", "socks", "cookies"] }
-tokio = { version = "1", features = ["sync", "time", "macros", "rt-multi-thread", "net", "fs", "io-util", "process"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt-multi-thread", "net", "fs", "io-util", "io-std", "process"] }
 futures-util = "0.3"
 base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }

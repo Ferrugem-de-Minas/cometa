@@ -8,6 +8,7 @@ import { type Environment, EnvironmentKvPairDataType, EnvironmentType } from '..
 import type { Request, RequestBody, RequestHeader, RequestParameter } from '../models/request';
 import type { RequestGroup } from '../models/request-group';
 import { type Aliases, type Collection, describe, isFolder, isHttp, type Item, loadCollection } from './collection';
+import { parseCurl } from './curl';
 import type { Journal } from './journal';
 import { HIDDEN } from './secrets';
 
@@ -211,7 +212,9 @@ const tools: Record<string, Tool> = {
   },
 
   async criar_rota_de_curl(args, ctx, c) {
-    const curl = ctx.aliases.curls.get(String(args.curl)) ?? fail(`não existe o cURL "${args.curl}"`);
+    // No chat vem o apelido (c1); pelo MCP, o comando inteiro.
+    const curl = ctx.aliases.curls.get(String(args.curl))
+      ?? (/^\s*(\$\s*)?curl\s/.test(args.curl) ? parseCurl(args.curl.replace(/^\s*(\$\s*)?/, '')) : fail(`não existe o cURL "${args.curl}"`));
     const parentId = folderId(c, ctx, args.pasta);
     const { method, url, parameters, headers, authentication, body, warnings } = curl;
     const doc = await ctx.journal.create<Request>(models.request.type, {

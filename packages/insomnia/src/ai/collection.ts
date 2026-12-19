@@ -29,7 +29,7 @@ export class Aliases {
   of(id: string, letter: string): string {
     let name = this.names.get(id);
     if (!name) {
-      name = this.next(letter);
+      name = this.create(id, letter);
       this.names.set(id, name);
       this.ids.set(name, id);
     }
@@ -53,9 +53,29 @@ export class Aliases {
     return name;
   }
 
+  protected create(_id: string, letter: string) {
+    return this.next(letter);
+  }
+
   private next(letter: string) {
     this.count[letter] = (this.count[letter] || 0) + 1;
     return `${letter}${this.count[letter]}`;
+  }
+}
+
+/**
+ * Para quem chama de fora (MCP): o começo do próprio id. Continua valendo depois de
+ * reabrir o app, então um apelido antigo nunca aponta para outra rota.
+ */
+export class StableAliases extends Aliases {
+  protected create(id: string) {
+    const short = id.replace(/^([a-z-]+_[0-9a-f]{8})[0-9a-f]+$/, '$1');
+    return this.id(short) ? id : short;
+  }
+
+  add(c: Collection) {
+    [...c.items.keys(), ...c.environments.map(e => e._id)].forEach(id => this.of(id, ''));
+    return this;
   }
 }
 
@@ -102,10 +122,19 @@ export async function loadCollection(workspaceId: string): Promise<Collection> {
 
 const method = (doc: Route) => (isHttp(doc) ? doc.method : doc.type === models.grpcRequest.type ? 'gRPC' : 'WS');
 
-export function outline(c: Collection, aliases: Aliases, openId?: string): string {
+export interface OutlineOptions {
+  openId?: string;
+  /** Só o que está dentro desta pasta. */
+  folderId?: string;
+  /** Só estas rotas, com as pastas delas. */
+  only?: (doc: Route) => boolean;
+}
+
+export function outline(c: Collection, aliases: Aliases, { openId, folderId, only }: OutlineOptions = {}): string {
   const out = [`Coleção: ${line(c.name, 100)}`];
+  const shown = (doc: Item): boolean => !only || (isFolder(doc) ? (c.children.get(doc._id) || []).some(shown) : only(doc));
   const walk = (parent: string, depth: number) => {
-    for (const doc of c.children.get(parent) || []) {
+    for (const doc of (c.children.get(parent) || []).filter(shown)) {
       const pad = '  '.repeat(depth);
       if (isFolder(doc)) {
         out.push(`${pad}${aliases.of(doc._id, 'f')} [pasta] ${line(doc.name, 100)}`);
@@ -117,9 +146,9 @@ export function outline(c: Collection, aliases: Aliases, openId?: string): strin
       }
     }
   };
-  walk(c.id, 0);
-  if (!c.items.size) {
-    out.push('(vazia)');
+  walk(folderId || c.id, 0);
+  if (out.length === 1) {
+    out.push(c.items.size ? '(nada encontrado)' : '(vazia)');
   }
   out.push('', 'Ambientes:');
   for (const env of c.environments) {

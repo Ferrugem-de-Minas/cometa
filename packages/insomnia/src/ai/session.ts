@@ -7,11 +7,13 @@ import { Journal } from './journal';
 import type { Result } from './tools';
 
 const MODEL = 'claude-opus-5-5';
+/** Intervalo máximo entre chamadas do terminal que contam como o mesmo pedido. */
+const BURST = 60_000;
 
 export type Entry =
   | { kind: 'user' | 'assistant' | 'error'; text: string }
-  | { kind: 'results'; results: Result[] }
-  | { kind: 'undo'; journal: Journal; state: 'ready' | 'running' | 'done'; kept?: number }
+  | { kind: 'results'; results: Result[]; external?: boolean }
+  | { kind: 'undo'; journal: Journal; external?: boolean; state: 'ready' | 'running' | 'done'; kept?: number }
   | { kind: 'confirm'; title: string; items: string[]; answer?: boolean; resolve: (yes: boolean) => void };
 
 export interface AppActions {
@@ -25,6 +27,7 @@ export class Session {
   private conversation = new Conversation();
   private runId = '';
   private version = 0;
+  private burst?: { journal: Journal; results: Extract<Entry, { kind: 'results' }>; undo?: Extract<Entry, { kind: 'undo' }>; at: number };
   private listeners = new Set<() => void>();
 
   constructor(private workspaceId: string) { }
@@ -135,6 +138,43 @@ export class Session {
     this.add({ kind: 'assistant', text: 'Parado.' });
   }
 
+  /**
+   * Onde guardar a próxima mudança vinda do terminal (MCP). Lá um pedido vira várias chamadas
+   * seguidas: elas ficam num bloco só, e o "Desfazer" volta o pedido inteiro.
+   */
+  externalJournal(): Journal {
+    const { burst } = this;
+    const last = this.entries[this.entries.length - 1];
+    const alive = burst && Date.now() - burst.at < BURST && (last === burst.results || last === burst.undo) && burst.undo?.state !== 'done';
+    return alive ? burst.journal : new Journal();
+  }
+
+  external(results: Result[], journal: Journal) {
+    if (this.burst?.journal !== journal) {
+      const entry: Extract<Entry, { kind: 'results' }> = { kind: 'results', results: [], external: true };
+      this.add(entry);
+      this.burst = { journal, results: entry, at: 0 };
+    }
+    const { burst } = this;
+    burst.at = Date.now();
+    burst.results.results.push(...results);
+    if (journal.size && !burst.undo) {
+      burst.undo = { kind: 'undo', journal, state: 'ready', external: true };
+      this.entries.push(burst.undo);
+    }
+    this.changed();
+  }
+
+  /** Desfaz o último pedido do terminal. Devolve null se não houver uma que possa ser desfeita. */
+  async undoExternal(app: AppActions): Promise<number | null> {
+    const last = this.entries.filter(e => e.kind === 'undo' && e.state !== 'done').pop();
+    if (last?.kind !== 'undo' || !last.external || !this.canUndo(last)) {
+      return null;
+    }
+    await this.undo(last, app);
+    return last.state as string === 'done' ? last.kept || 0 : null;
+  }
+
   clear() {
     if (!this.busy) {
       this.entries = [];
@@ -146,12 +186,17 @@ export class Session {
 
 const sessions = new Map<string, Session>();
 
-export function useSession(workspaceId: string): Session {
+export function getSession(workspaceId: string): Session {
   let session = sessions.get(workspaceId);
   if (!session) {
     session = new Session(workspaceId);
     sessions.set(workspaceId, session);
   }
+  return session;
+}
+
+export function useSession(workspaceId: string): Session {
+  const session = getSession(workspaceId);
   useSyncExternalStore(session.subscribe, session.snapshot);
   return session;
 }

@@ -56,6 +56,28 @@ rota" com um cURL colado.
 O código fica em `packages/insomnia/src/ai/` (leitura do cURL, ações, desfazer e conversa) e em
 `src-tauri/src/ai.rs` (chamada do Claude Code).
 
+### Pelo terminal (MCP)
+
+Enquanto está aberto, o Cometa também atende o Claude Code do terminal. Cadastre uma vez:
+
+```bash
+claude mcp add --scope user cometa -- cometa mcp
+```
+
+No AppImage, troque `cometa` pelo caminho do arquivo; o painel do Assistente mostra o comando
+pronto. Depois é só pedir: "leia as rotas deste backend e crie no Cometa as que faltam".
+
+- Com o app fechado, as ferramentas avisam que é preciso abri-lo.
+- **Excluir** e **enviar requisições** esperam a confirmação na janela do Cometa.
+- O painel do Assistente mostra o que foi feito, com **Desfazer** para o pedido inteiro.
+- Os segredos salvos são escondidos como no chat. O que você escrever no terminal, inclusive um
+  cURL com token, o Claude vê.
+- A comunicação é por um soquete local (`$XDG_RUNTIME_DIR/cometa.sock`) que só o seu usuário
+  acessa. Não abre porta de rede.
+
+O código fica em `src-tauri/src/mcp.rs` e em `packages/insomnia/src/ai/mcp.ts`; as ferramentas
+são descritas em `mcp-tools.json`.
+
 ## Como rodar
 
 Pré-requisitos:
