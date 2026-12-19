@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="w-full h-full overflow-hidden">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="
+      font-src
+            'self'
+            data:
+      ;
+      connect-src
+            'self'
+            data:
+            insomnia-event-source:
+            https:
+            http:
+      ;
+      default-src
+            *
+            insomnia://*
+      ;
+      img-src
+            blob:
+            data:
+            *
+            insomnia://*
+      ;
+      script-src
+            'self'
+            'unsafe-eval'
+      ;
+      style-src
+            'self'
+            'unsafe-inline'
+      ;
+      media-src
+            blob:
+            data:
+            mediastream:
+            *
+            insomnia://*
+      ;
+      "
+    />
+    <link rel="stylesheet" href="./ui/css/styles.css" />
+  </head>
+
+  <body class="w-full h-full">
+    <div id="root" class="w-full h-full">
+      <div
+        id="app-loading-indicator"
+        class="
+          w-full
+          h-full
+          flex
+          items-center
+          justify-center
+          fixed
+          top-0
+          left-0
+        "
+      >
+        <div class="relative">
+          <img src="./logo.svg" width="100" alt="Cometa" style="animation: cometa-pulse 1.6s ease-in-out infinite" /><style>@keyframes cometa-pulse{0%,100%{opacity:.45}50%{opacity:1}}</style>
+        </div>
+      </div>
+    </div>
+    <div id="graphql-explorer-container"></div>
+    <div id="hints-container" class="theme--dropdown__menu"></div>
+    <script src="./tauri/entry.ts" type="module"></script>
+  </body>
+</html>

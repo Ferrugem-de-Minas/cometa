@@ -1,0 +1,19 @@
+{
+  "name": "cometa-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/insomnia-sdk",
+    "packages/insomnia-testing",
+    "packages/insomnia"
+  ],
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

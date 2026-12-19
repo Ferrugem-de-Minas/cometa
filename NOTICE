@@ -1,0 +1,30 @@
+Cometa
+Copyright 2026 os autores do Cometa
+
+Este produto inclui software desenvolvido pela Kong Inc.:
+Insomnia (https://github.com/Kong/insomnia), versão core@10.3.0,
+Copyright Kong Inc., licenciado sob a Apache License, Version 2.0.
+
+Mudanças feitas sobre o código do Insomnia (Apache License 2.0, seção 4.b):
+
+- O processo principal do Electron foi substituído por um app Tauri 2 em Rust (src-tauri/).
+  O módulo "electron" e os módulos do Node usados pela interface foram trocados por
+  substitutos em packages/insomnia/src/tauri/.
+- O envio de requisições (antes libcurl via @getinsomnia/node-libcurl) foi reescrito em Rust
+  (src-tauri/src/http.rs), mantendo o formato de saída e a timeline.
+- WebSocket, Server-Sent Events e gRPC passaram a usar implementações em Rust
+  (src-tauri/src/ws.rs, sse.rs, grpc.rs). A lógica de main/ipc/grpc.ts e main/network/curl.ts
+  foi portada para packages/insomnia/src/tauri/network/.
+- Conta, organizações e API da nuvem do Insomnia são respondidas localmente
+  (packages/insomnia/src/tauri/local-account.ts); chamadas a insomnia.rest e konghq.com
+  são bloqueadas. A aba de IA e os logins GitHub/GitLab por OAuth foram retirados.
+- Foi adicionado um servidor de mocks local compatível com o mockbin (src-tauri/src/mock.rs).
+- O transporte HTTP do Git Sync e a instalação de plugins passaram a rodar em Rust
+  (src-tauri/src/githttp.rs, plugins.rs); plugins são carregados por um carregador
+  CommonJS próprio (packages/insomnia/src/tauri/plugin-loader.ts).
+- O menu de contexto de template tags usa os menus nativos do Tauri.
+- Nome, logo, ícones e temas foram trocados pelos do Cometa; os textos visíveis
+  "Insomnia" foram trocados por "Cometa", exceto onde se referem ao formato de arquivo
+  do Insomnia ou aos créditos.
+- Correções pequenas na interface: a lista de eventos de WebSocket/SSE mede a área
+  de rolagem certa; cada requisição gRPC carrega seus próprios métodos ao ser aberta.

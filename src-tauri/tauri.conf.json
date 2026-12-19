@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Cometa",
+  "version": "1.0.0",
+  "identifier": "app.cometa.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev -w insomnia",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build:tauri -w insomnia",
+    "frontendDist": "../packages/insomnia/dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Cometa",
+    "copyright": "Baseado no Insomnia (c) Kong Inc., Apache License 2.0",
+    "category": "DeveloperTool",
+    "shortDescription": "Cliente de API para desktop",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}
