@@ -18,6 +18,7 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 | Server-Sent Events | Em Rust, com a lista de eventos em tempo real |
 | gRPC | Em Rust (tonic): unário, stream do servidor, stream do cliente, bidirecional, reflexão do servidor e Buf reflection |
 | Scripts | Pre-request e after-response (`insomnia.*`), testes e Collection Runner |
+| Assistente de IA | Chat com o Claude para organizar a coleção, criar rotas a partir de um cURL, renomear, mover e editar, com "Desfazer" |
 | Coleções, ambientes, design de API (OpenAPI), template tags | Como no Insomnia |
 | Importação/exportação | Insomnia, Postman (inclusive dump .zip), OpenAPI/Swagger, HAR, cURL, WSDL |
 | Mock servers | Servidor de mocks embutido em `http://127.0.0.1:4010` (compatível com o mockbin), com histórico de chamadas |
@@ -27,13 +28,33 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 
 ### Diferenças em relação ao Insomnia
 
-- Sem conta e sem nuvem: não há login, Cloud Sync, colaboração nem IA.
+- Sem conta e sem nuvem: não há login, Cloud Sync nem colaboração. A IA da Kong saiu; no lugar
+  há o assistente descrito abaixo, que é opcional.
   A organização "Pessoal" e o selo "Local" substituem a conta.
 - Mocks "na nuvem" rodam no servidor embutido no próprio Cometa.
 - Git Sync usa a aba **Git** (URL do repositório, usuário e token de acesso). Os botões de login com
   GitHub/GitLab do Insomnia dependiam dos aplicativos OAuth da Kong e foram retirados; para GitHub
   ou GitLab use um personal access token.
 - Plugins rodam dentro da janela do app. Plugins que dependem de módulos nativos do Node não funcionam.
+
+## Assistente de IA
+
+O botão **Assistente**, no topo, abre um chat com o Claude sobre a coleção aberta. Exemplos:
+"organize as rotas soltas em pastas por assunto", "dê nomes claros às rotas" ou "adicione esta
+rota" com um cURL colado.
+
+- Usa a sua assinatura do Claude, pelo [Claude Code](https://claude.com/claude-code) instalado no
+  computador. Clique em **Conectar ao Claude** na primeira vez, se ainda não tiver feito login.
+- O Claude só pede ações; quem executa é o Cometa, e só na coleção aberta. Excluir pede
+  confirmação, e cada pedido tem um botão **Desfazer**. Ele não envia requisições.
+- O Claude recebe os nomes e as URLs da coleção, as variáveis dos ambientes e, quando precisa, os
+  detalhes de uma rota. Tokens, senhas e cookies são trocados por `‹oculto›` antes, pelo nome do
+  campo ou pelo formato do valor. Um segredo num campo de nome comum pode passar.
+- O cURL é lido dentro do app, então os segredos dele vão para a rota sem passar pelo Claude.
+- As respostas das requisições não são enviadas. A conversa some ao fechar o app.
+
+O código fica em `packages/insomnia/src/ai/` (leitura do cURL, ações, desfazer e conversa) e em
+`src-tauri/src/ai.rs` (chamada do Claude Code).
 
 ## Como rodar
 

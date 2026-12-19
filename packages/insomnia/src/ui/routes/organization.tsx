@@ -42,6 +42,7 @@ import { insomniaFetch } from '../../ui/insomniaFetch';
 import { invariant } from '../../utils/invariant';
 import { AsyncTask, getInitialRouteForOrganization } from '../../utils/router';
 import { getLoginUrl } from '../auth-session-provider';
+import { Assistant } from '../components/assistant';
 import { Avatar } from '../components/avatar';
 import { CommandPalette } from '../components/command-palette';
 import { GitHubStarsButton } from '../components/github-stars-button';
@@ -600,6 +601,7 @@ const OrganizationRoute = () => {
   }, [organizationId]);
 
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [isAssistantOpen, setIsAssistantOpen] = useLocalStorage('cometa-assistant-open', false);
 
   return (
     <InsomniaEventStreamProvider>
@@ -641,6 +643,14 @@ const OrganizationRoute = () => {
             <div className="flex gap-[--padding-sm] items-center justify-end p-2">
               {user ? (
                 <Fragment>
+                  <ToggleButton
+                    className="px-3 py-1 flex items-center gap-2 text-xs rounded-full border border-solid border-[--hl-sm] text-[--color-font] hover:bg-[--hl-xs] data-[selected]:bg-[rgba(var(--color-surprise-rgb),0.2)] data-[selected]:border-[--color-surprise] transition-colors"
+                    isSelected={Boolean(isAssistantOpen)}
+                    onChange={setIsAssistantOpen}
+                  >
+                    <Icon icon="wand-magic-sparkles" />
+                    Assistente
+                  </ToggleButton>
                   {/* Cometa: tudo é local — sem convites, planos ou contas na nuvem. */}
                   <span
                     className="px-3 py-1 flex items-center gap-2 text-xs text-[--hl] border border-solid border-[--hl-sm] rounded-full"
@@ -821,8 +831,19 @@ const OrganizationRoute = () => {
               </MenuTrigger>
             </nav>
           </div>}
-          <div className='[grid-area:Content] overflow-hidden border-b border-[--hl-md]'>
-            <Outlet />
+          <div className='[grid-area:Content] overflow-hidden border-b border-[--hl-md] flex'>
+            <div className="flex-1 min-w-0 h-full overflow-hidden">
+              <Outlet />
+            </div>
+            {isAssistantOpen && (
+              <Assistant
+                key={workspaceId || 'none'}
+                organizationId={organizationId}
+                projectId={projectId}
+                workspaceId={workspaceId}
+                onClose={() => setIsAssistantOpen(false)}
+              />
+            )}
           </div>
           <div className="relative [grid-area:Statusbar] flex items-center overflow-hidden">
             <TooltipTrigger>
