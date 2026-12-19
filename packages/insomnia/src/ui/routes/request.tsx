@@ -428,6 +428,7 @@ export const sendAction: ActionFunction = async ({ request, params }) => {
     console.log('[request] Failed to send request', err);
     const e = err.error || err;
 
+    let isSaved = false;
     // when after-script error, there is no error in response, we need to set error info into response, so that we can show it in response viewer
     if (err.response && err.requestMeta && err.response._id) {
       if (!err.response.error) {
@@ -439,11 +440,16 @@ export const sendAction: ActionFunction = async ({ request, params }) => {
       const existingResponse = await models.response.getById(err.response._id);
       const response = existingResponse || await models.response.create(err.response, err.maxHistoryResponses);
       await models.requestMeta.update(err.requestMeta, { activeResponseId: response._id });
+      isSaved = true;
     }
 
     window.main.completeExecutionStep({ requestId });
     const url = new URL(request.url);
-    url.searchParams.set('error', e);
+    url.searchParams.set('error', e?.message || String(e));
+    if (!isSaved) {
+      // Cometa: sem resposta guardada, o painel não tem onde mostrar o erro; quem mostra é a barra da URL.
+      url.searchParams.set('notSent', e?.path || '');
+    }
     if (e?.extraInfo && e?.extraInfo?.subType === RenderErrorSubType.EnvironmentVariable) {
       url.searchParams.set('envVariableMissing', '1');
       url.searchParams.set('undefinedEnvironmentVariables', e?.extraInfo?.undefinedEnvironmentVariables);

@@ -47,16 +47,33 @@ export const RequestUrlBar = forwardRef<RequestUrlBarHandle, Props>(({
   const [showEnvVariableMissingModal, setShowEnvVariableMissingModal] = useState(false);
   const [undefinedEnvironmentVariables, setUndefinedEnvironmentVariables] = useState('');
   const undefinedEnvironmentVariableList = undefinedEnvironmentVariables?.split(',');
-  if (searchParams.has('error')) {
-    if (searchParams.has('envVariableMissing') && searchParams.get('undefinedEnvironmentVariables')) {
-      setShowEnvVariableMissingModal(true);
-      setUndefinedEnvironmentVariables(searchParams.get('undefinedEnvironmentVariables')!);
+  const [currentInterval, setCurrentInterval] = useState<number | null>(null);
+  useEffect(() => {
+    const error = searchParams.get('error');
+    if (error === null) {
+      return;
     }
-
+    const missing = searchParams.has('envVariableMissing') && searchParams.get('undefinedEnvironmentVariables');
+    const field = searchParams.get('notSent');
+    if (missing) {
+      setShowEnvVariableMissingModal(true);
+      setUndefinedEnvironmentVariables(missing);
+    } else if (field !== null) {
+      // Com envio repetido, o aviso voltaria a cada intervalo.
+      setCurrentInterval(null);
+      showAlert({
+        title: 'A requisição não foi enviada',
+        message: (
+          <div className="flex flex-col gap-2 leading-normal">
+            <p className="selectable whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</p>
+            {field && <p className="text-sm text-[--hl]">Campo: <code className="selectable">{field}</code></p>}
+          </div>
+        ),
+      });
+    }
     // clean up params
-    searchParams.delete('error');
     setSearchParams({});
-  }
+  }, [searchParams, setSearchParams]);
 
   const {
     activeWorkspace,
@@ -79,7 +96,6 @@ export const RequestUrlBar = forwardRef<RequestUrlBarHandle, Props>(({
 
   useImperativeHandle(ref, () => ({ focusInput }), [focusInput]);
 
-  const [currentInterval, setCurrentInterval] = useState<number | null>(null);
   const [currentTimeout, setCurrentTimeout] = useState<number | undefined>(undefined);
   const fetcher = useFetcher();
 

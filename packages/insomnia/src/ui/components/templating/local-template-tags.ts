@@ -604,7 +604,7 @@ const localTemplatePlugins: { templateTag: PluginTemplateTag }[] = [
 
         const request = await context.util.models.request.getById(id);
         if (!request) {
-          throw new Error(`Could not find request ${id}`);
+          throw new Error('Este campo usa a resposta de uma rota que não existe mais. Edite a tag e escolha outra.');
         }
 
         let shouldResend = false;
@@ -662,17 +662,17 @@ const localTemplatePlugins: { templateTag: PluginTemplateTag }[] = [
 
         if (!response) {
           console.log('[response tag] No response found');
-          throw new Error('No responses for request');
+          throw new Error(`Este campo usa a resposta da rota "${request.name}", que ainda não tem nenhuma. Envie essa rota primeiro ou, ao editar a tag, escolha "No History" em "Trigger Behavior" para ela ser enviada sozinha.`);
         }
 
         if (response.error) {
           console.log('[response tag] Response error ' + response.error);
-          throw new Error('Failed to send dependent request ' + response.error);
+          throw new Error(`Este campo usa a resposta da rota "${request.name}", e o último envio dela falhou: ${response.error}`);
         }
 
         if (!response.statusCode) {
           console.log('[response tag] Invalid status code ' + response.statusCode);
-          throw new Error('No successful responses for request');
+          throw new Error(`Este campo usa a resposta da rota "${request.name}", e o último envio dela não teve resposta.`);
         }
 
         if ((field !== 'raw' && field !== 'url') && !filter) {
@@ -736,7 +736,7 @@ const localTemplatePlugins: { templateTag: PluginTemplateTag }[] = [
             }
 
             if (results.length === 0) {
-              throw new Error(`Returned no results: ${sanitizedFilter}`);
+              throw new Error(`Este campo usa "${sanitizedFilter}" da resposta da rota "${request.name}", mas a última resposta dela não tem isso. Envie essa rota de novo e confira o que voltou.`);
             }
 
             if (results.length > 1) {
