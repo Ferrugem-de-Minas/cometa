@@ -1,5 +1,6 @@
 import React, { type FC, Fragment } from 'react';
 
+import { TYPING_PAUSE_MILLIS } from '../../../hooks/use-save-on-pause';
 import { CodeEditor } from '../../codemirror/code-editor';
 
 interface Props {
@@ -26,6 +27,7 @@ export const RawEditor: FC<Props> = ({
       className={className}
       enableNunjucks
       onChange={onChange}
+      saveDelay={TYPING_PAUSE_MILLIS}
       mode={contentType}
       placeholder="..."
     />

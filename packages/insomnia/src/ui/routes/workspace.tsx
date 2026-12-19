@@ -155,16 +155,12 @@ export const workspaceLoader: LoaderFunction = async ({
   const sortOrder = searchParams.get('sortOrder') as SortOrder;
   const sortFunction = sortMethodMap[sortOrder] || sortMethodMap['type-manual'];
 
-  // first recursion to get all the folders ids in order to use nedb search by an array
-  const flattenFoldersIntoList = async (id: string): Promise<string[]> => {
-    const parentIds: string[] = [id];
-    const folderIds = (await models.requestGroup.findByParentId(id)).map(r => r._id);
-    if (folderIds.length) {
-      await Promise.all(folderIds.map(async folderIds => parentIds.push(...(await flattenFoldersIntoList(folderIds)))));
-    }
-    return parentIds;
-  };
-  const listOfParentIds = await flattenFoldersIntoList(activeWorkspace._id);
+  // Cometa: um nível de pastas por busca, em vez de uma busca por pasta.
+  const listOfParentIds: string[] = [];
+  for (let parents = [activeWorkspace._id]; parents.length;) {
+    listOfParentIds.push(...parents);
+    parents = (await database.find<RequestGroup>(models.requestGroup.type, { parentId: { $in: parents } })).map(r => r._id);
+  }
 
   const reqs = await database.find(models.request.type, { parentId: { $in: listOfParentIds } });
   const reqGroups = await database.find(models.requestGroup.type, { parentId: { $in: listOfParentIds } });
@@ -172,10 +168,30 @@ export const workspaceLoader: LoaderFunction = async ({
   const wsReqs = await database.find(models.webSocketRequest.type, { parentId: { $in: listOfParentIds } });
   const allRequests = [...reqs, ...reqGroups, ...grpcReqs, ...wsReqs] as (Request | RequestGroup | GrpcRequest | WebSocketRequest)[];
 
-  const requestMetas = await database.find(models.requestMeta.type, { parentId: { $in: reqs.map(r => r._id) } });
+  // Com `$in`, o banco compara cada meta com cada rota da lista; aqui a consulta é direta.
+  const requestIds = new Set(reqs.map(r => r._id));
+  const requestMetas = await database.find(models.requestMeta.type, {
+    $where(this: RequestMeta) {
+      return requestIds.has(this.parentId);
+    },
+  } as any);
   const grpcRequestMetas = await database.find(models.grpcRequestMeta.type, { parentId: { $in: grpcReqs.map(r => r._id) } });
   const grpcAndRequestMetas = [...requestMetas, ...grpcRequestMetas] as (RequestMeta | GrpcRequestMeta)[];
   const requestGroupMetas = await database.find(models.requestGroupMeta.type, { parentId: { $in: listOfParentIds } }) as RequestGroupMeta[];
+  // O primeiro de cada, como faria um find().
+  const firstByParent = <T extends { parentId: string }>(docs: T[]) => {
+    const map = new Map<string, T>();
+    docs.forEach(doc => map.has(doc.parentId) || map.set(doc.parentId, doc));
+    return map;
+  };
+  const metaByRequest = firstByParent(grpcAndRequestMetas);
+  const metaByGroup = firstByParent(requestGroupMetas);
+  const docsByParent = new Map<string, typeof allRequests>();
+  allRequests.forEach(doc => {
+    const siblings = docsByParent.get(doc.parentId);
+    siblings ? siblings.push(doc) : docsByParent.set(doc.parentId, [doc]);
+  });
+
   // second recursion to build the tree
   const getCollectionTree = async ({
     parentId,
@@ -185,7 +201,7 @@ export const workspaceLoader: LoaderFunction = async ({
   }: {
       parentId: string; level: number; parentIsCollapsed: boolean; ancestors: string[];
   }): Promise<Child[]> => {
-    const levelReqs = allRequests.filter(r => r.parentId === parentId);
+    const levelReqs = docsByParent.get(parentId) || [];
 
     const childrenWithChildren: Child[] = await Promise.all(levelReqs
         .sort(sortFunction)
@@ -204,12 +220,12 @@ export const workspaceLoader: LoaderFunction = async ({
           const hidden = parentIsCollapsed || shouldHide;
 
           const pinned =
-            !isRequestGroup(doc) && grpcAndRequestMetas.find(m => m.parentId === doc._id)?.pinned || false;
+            !isRequestGroup(doc) && metaByRequest.get(doc._id)?.pinned || false;
           const collapsed = filter
             ? false
             : parentIsCollapsed ||
               (isRequestGroup(doc) &&
-              requestGroupMetas.find(m => m.parentId === doc._id)?.collapsed) ||
+              metaByGroup.get(doc._id)?.collapsed) ||
               false;
 
           const docAncestors = [...ancestors, parentId];
@@ -276,12 +292,13 @@ export const workspaceLoader: LoaderFunction = async ({
   const collection = flattenTree();
 
   // If there is a filter then we need to show all the parents of the requests that are not hidden.
+  const nodeById = new Map(collection.map(node => [node.doc._id, node]));
   collection.forEach(node => {
     const ancestors = node.ancestors || [];
 
     if (!node.hidden) {
       ancestors.forEach(ancestorId => {
-        const ancestor = collection.find(n => n.doc._id === ancestorId);
+        const ancestor = nodeById.get(ancestorId);
 
         if (ancestor) {
           ancestor.hidden = false;

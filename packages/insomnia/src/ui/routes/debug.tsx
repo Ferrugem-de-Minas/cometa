@@ -1,13 +1,12 @@
 import type { IconName } from '@fortawesome/fontawesome-svg-core';
 import type { ServiceError, StatusObject } from '@grpc/grpc-js';
-import { useVirtualizer } from '@tanstack/react-virtual';
-import React, { type FC, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { type FC, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Breadcrumb,
   Breadcrumbs,
   Button,
   Collection,
-  DropIndicator,
+  type DroppableCollectionReorderEvent,
   GridList,
   GridListItem,
   Header,
@@ -24,12 +23,10 @@ import {
   ToggleButton,
   Tooltip,
   TooltipTrigger,
-  useDragAndDrop,
 } from 'react-aria-components';
 import { type ImperativePanelGroupHandle, Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import {
   type LoaderFunction,
-  type NavigateFunction,
   NavLink,
   redirect,
   Route,
@@ -49,10 +46,8 @@ import { LandingPage } from '../../common/sentry';
 import type { PlatformKeyCombinations } from '../../common/settings';
 import type { GrpcMethodInfo } from '../../main/ipc/grpc';
 import * as models from '../../models';
-import type { Environment } from '../../models/environment';
-import { type GrpcRequest, isGrpcRequest, isGrpcRequestId } from '../../models/grpc-request';
+import { isGrpcRequest, isGrpcRequestId } from '../../models/grpc-request';
 import { getByParentId as getGrpcRequestMetaByParentId } from '../../models/grpc-request-meta';
-import type { Project } from '../../models/project';
 import {
   isEventStreamRequest,
   isGraphqlSubscriptionRequest,
@@ -60,20 +55,16 @@ import {
   isRequestId,
   type Request,
 } from '../../models/request';
-import { isRequestGroup, isRequestGroupId, type RequestGroup } from '../../models/request-group';
-import type { RequestGroupMeta } from '../../models/request-group-meta';
+import { isRequestGroup, isRequestGroupId } from '../../models/request-group';
 import { getByParentId as getRequestMetaByParentId } from '../../models/request-meta';
 import {
   isWebSocketRequest,
   isWebSocketRequestId,
-  type WebSocketRequest,
 } from '../../models/websocket-request';
 import { isScratchpad } from '../../models/workspace';
 import { getGrpcConnectionErrorDetails, isGrpcConnectionError } from '../../utils/grpc';
 import { invariant } from '../../utils/invariant';
 import { DropdownHint } from '../components/base/dropdown/dropdown-hint';
-import { RequestActionsDropdown } from '../components/dropdowns/request-actions-dropdown';
-import { RequestGroupActionsDropdown } from '../components/dropdowns/request-group-actions-dropdown';
 import { WorkspaceDropdown } from '../components/dropdowns/workspace-dropdown';
 import { WorkspaceSyncDropdown } from '../components/dropdowns/workspace-sync-dropdown';
 import { EditableInput } from '../components/editable-input';
@@ -98,11 +89,10 @@ import { PlaceholderRequestPane } from '../components/panes/placeholder-request-
 import { RequestGroupPane } from '../components/panes/request-group-pane';
 import { RequestPane } from '../components/panes/request-pane';
 import { ResponsePane } from '../components/panes/response-pane';
+import { getRequestNameOrFallback, RouteList, type RouteListActions, type RouteListHandle, useSame, useStableItems } from '../components/route-list';
 import { getMethodShortHand } from '../components/tags/method-tag';
 import { RealtimeResponsePane } from '../components/websockets/realtime-response-pane';
 import { WebSocketRequestPane } from '../components/websockets/websocket-request-pane';
-import { useExecutionState } from '../hooks/use-execution-state';
-import { useReadyState } from '../hooks/use-ready-state';
 import {
   type CreateRequestType,
   useRequestGroupMetaPatcher,
@@ -117,7 +107,7 @@ import type {
 } from './request';
 import { useRootLoaderData } from './root';
 import Runner from './runner';
-import type { Child, WorkspaceLoaderData } from './workspace';
+import type { WorkspaceLoaderData } from './workspace';
 
 export interface GrpcMessage {
   id: string;
@@ -166,24 +156,7 @@ export const loader: LoaderFunction = async ({ params, request }) => {
   return null;
 };
 
-const WebSocketSpinner = ({ requestId }: { requestId: string }) => {
-  const readyState = useReadyState({ requestId, protocol: 'webSocket' });
-  return readyState ? <div className='flex-shrink-0 bg-[--color-success] mr-[--padding-sm] w-2.5 h-2.5 rounded-full' data-testid="WebSocketSpinner__Connected" /> : null;
-};
-
-const EventStreamSpinner = ({ requestId }: { requestId: string }) => {
-  const readyState = useReadyState({ requestId, protocol: 'curl' });
-  return readyState ? <div className='flex-shrink-0 bg-[--color-success] mr-[--padding-sm] w-2.5 h-2.5 rounded-full' data-testid="EventStreamSpinner__Connected" /> : null;
-};
-
-const getRequestNameOrFallback = (doc: Request | RequestGroup | GrpcRequest | WebSocketRequest): string => {
-  return !isRequestGroup(doc) ? doc.name || doc.url || 'Untitled request' : doc.name || 'Untitled folder';
-};
-
-const RequestTiming = ({ requestId }: { requestId: string }) => {
-  const { isExecuting } = useExecutionState({ requestId });
-  return isExecuting ? <div className='flex-shrink-0 bg-[--color-success] mr-[--padding-sm] w-2.5 h-2.5 rounded-full' data-testid="WebSocketSpinner__Connected" /> : null;
-};
+const sameDoc = (a: { _id: string; modified: number }, b: { _id: string; modified: number }) => a?._id === b?._id && a?.modified === b?.modified;
 
 export const Debug: FC = () => {
   const {
@@ -472,112 +445,87 @@ export const Debug: FC = () => {
 
   const navigate = useNavigate();
 
-  const collectionDragAndDrop = useDragAndDrop({
-    getItems: keys =>
-      [...keys].map(key => ({ 'text/plain': key.toString() })),
-    onReorder(event) {
-      const [firstKey] = event.keys.values();
-      const id = firstKey.toString();
-      const targetId = event.target.key.toString();
+  const reorder = (event: DroppableCollectionReorderEvent) => {
+    const [firstKey] = event.keys.values();
+    const id = firstKey.toString();
+    const targetId = event.target.key.toString();
 
-      const dropItem = collection.find(r => r.doc._id === id);
-      const targetItem = collection.find(r => r.doc._id === targetId);
+    const dropItem = collection.find(r => r.doc._id === id);
+    const targetItem = collection.find(r => r.doc._id === targetId);
 
-      if (!dropItem || !targetItem) {
-        return;
+    if (!dropItem || !targetItem) {
+      return;
+    }
+
+    // If the item we move is a folder we cannot move it inside it's ancestor folders so we must check the ancestry
+    const isMovingFolderInsideItsChildren = isRequestGroup(dropItem.doc) && targetItem.ancestors?.includes(dropItem.doc._id);
+    if (isMovingFolderInsideItsChildren) {
+      return;
+    }
+
+    let metaSortKey = 0;
+    // If the target is a folder and we insert after it we want to add that item to the folder
+    const isMovingItemInsideFolder = isRequestGroup(targetItem.doc) && event.target.dropPosition === 'after';
+    if (isMovingItemInsideFolder) {
+      // there is no item before we move the item to the beginning
+      // If there are children find the first child key and use a lower one
+      // otherwise use whatever
+      const children = collection.filter(r => r.doc.parentId === targetId);
+
+      if (children.length > 0) {
+        const firstChild = children[0];
+        const firstChildKey = firstChild?.doc.metaSortKey;
+
+        const keyBeforeFirstChildKey = firstChildKey - 100;
+
+        metaSortKey = keyBeforeFirstChildKey;
+      } else {
+        // Doesn't matter what key we give since it's the first item in the folder
+        // This is how we construct the default metaSortKey in the database so sorting will be loosely time based
+        const defaultMetaSortKey = -1 * Date.now();
+        metaSortKey = defaultMetaSortKey;
       }
+    } else {
+      // Everything is going to be moving the item besides the other items
+      const targetSiblingsCollections = collection.filter(r => r.doc.parentId === targetItem.doc.parentId);
+      const targetIndexInSiblingsCollection = targetSiblingsCollections.findIndex(r => r.doc._id === targetId);
+      if (event.target.dropPosition === 'after') {
+        const beforeItem = targetItem;
+        const afterItem = targetSiblingsCollections[targetIndexInSiblingsCollection + 1];
 
-      // If the item we move is a folder we cannot move it inside it's ancestor folders so we must check the ancestry
-      const isMovingFolderInsideItsChildren = isRequestGroup(dropItem.doc) && targetItem.ancestors?.includes(dropItem.doc._id);
-      if (isMovingFolderInsideItsChildren) {
-        return;
-      }
-
-      let metaSortKey = 0;
-      // If the target is a folder and we insert after it we want to add that item to the folder
-      const isMovingItemInsideFolder = isRequestGroup(targetItem.doc) && event.target.dropPosition === 'after';
-      if (isMovingItemInsideFolder) {
-        // there is no item before we move the item to the beginning
-        // If there are children find the first child key and use a lower one
-        // otherwise use whatever
-        const children = collection.filter(r => r.doc.parentId === targetId);
-
-        if (children.length > 0) {
-          const firstChild = children[0];
-          const firstChildKey = firstChild?.doc.metaSortKey;
-
-          const keyBeforeFirstChildKey = firstChildKey - 100;
-
-          metaSortKey = keyBeforeFirstChildKey;
+        if (beforeItem && afterItem) {
+          metaSortKey = beforeItem.doc.metaSortKey - (beforeItem.doc.metaSortKey - afterItem.doc.metaSortKey) / 2;
         } else {
-          // Doesn't matter what key we give since it's the first item in the folder
-          // This is how we construct the default metaSortKey in the database so sorting will be loosely time based
-          const defaultMetaSortKey = -1 * Date.now();
-          metaSortKey = defaultMetaSortKey;
+          metaSortKey = beforeItem.doc.metaSortKey + 100;
         }
       } else {
-        // Everything is going to be moving the item besides the other items
-        const targetSiblingsCollections = collection.filter(r => r.doc.parentId === targetItem.doc.parentId);
-        const targetIndexInSiblingsCollection = targetSiblingsCollections.findIndex(r => r.doc._id === targetId);
-        if (event.target.dropPosition === 'after') {
-          const beforeItem = targetItem;
-          const afterItem = targetSiblingsCollections[targetIndexInSiblingsCollection + 1];
+        const beforeItem = targetSiblingsCollections[targetIndexInSiblingsCollection - 1];
+        const afterItem = targetItem;
 
-          if (beforeItem && afterItem) {
-            metaSortKey = beforeItem.doc.metaSortKey - (beforeItem.doc.metaSortKey - afterItem.doc.metaSortKey) / 2;
-          } else {
-            metaSortKey = beforeItem.doc.metaSortKey + 100;
-          }
+        if (beforeItem && afterItem) {
+          metaSortKey = afterItem.doc.metaSortKey - (afterItem.doc.metaSortKey - beforeItem.doc.metaSortKey) / 2;
         } else {
-          const beforeItem = targetSiblingsCollections[targetIndexInSiblingsCollection - 1];
-          const afterItem = targetItem;
-
-          if (beforeItem && afterItem) {
-            metaSortKey = afterItem.doc.metaSortKey - (afterItem.doc.metaSortKey - beforeItem.doc.metaSortKey) / 2;
-          } else {
-            metaSortKey = afterItem.doc.metaSortKey - 100;
-          }
+          metaSortKey = afterItem.doc.metaSortKey - 100;
         }
       }
+    }
 
-      if (metaSortKey) {
-        reorderFetcher.submit(
-          {
-            targetId,
-            id,
-            dropPosition: event.target.dropPosition,
-            metaSortKey,
-          },
-          {
-            action: `/organization/${organizationId}/project/${projectId}/workspace/${workspaceId}/debug/reorder`,
-            method: 'POST',
-            encType: 'application/json',
-          }
-        );
-      }
-    },
-    renderDropIndicator(target) {
-      if (target.type === 'item') {
-        const item = virtualizer.getVirtualItems().find(i => i.key === target.key);
-        if (item) {
-          return (
-            <DropIndicator
-              target={target}
-              className="absolute w-full z-10 outline-[--color-surprise] left-0 top-0 outline-1 outline"
-              style={{
-                transform: `translateY(${target.dropPosition === 'before' ? item?.start : item.end}px)`,
-              }}
-            />
-          );
+    if (metaSortKey) {
+      reorderFetcher.submit(
+        {
+          targetId,
+          id,
+          dropPosition: event.target.dropPosition,
+          metaSortKey,
+        },
+        {
+          action: `/organization/${organizationId}/project/${projectId}/workspace/${workspaceId}/debug/reorder`,
+          method: 'POST',
+          encType: 'application/json',
         }
-      }
-
-      return <DropIndicator
-        target={target}
-        className="absolute outline-[--color-surprise] left-0 top-0 outline-1 outline"
-      />;
-    },
-  });
+      );
+    }
+  };
 
   const createInCollectionActionList: {
     name: string;
@@ -693,16 +641,37 @@ export const Debug: FC = () => {
 
   const toggleExpandAllFetcher = useFetcher();
 
-  const visibleCollection = collection.filter(item => !item.hidden);
+  const items = useStableItems(collection);
+  const visibleItems = useMemo(() => items.filter(item => !item.hidden), [items]);
+  const routeListRef = useRef<RouteListHandle>(null);
 
-  const parentRef = useRef<HTMLDivElement>(null);
-  const virtualizer = useVirtualizer<HTMLDivElement, Element>({
-    getScrollElement: () => parentRef.current,
-    count: visibleCollection.length,
-    estimateSize: React.useCallback(() => 32, []),
-    overscan: 30,
-    getItemKey: index => visibleCollection[index].doc._id,
-  });
+  // Enquanto um nome novo é salvo, a lista já o mostra.
+  const pendingNames: Record<string, string> = {};
+  for (const { formAction, json } of useFetchers()) {
+    const id = formAction?.match(/\/debug\/request(?:-group)?\/([^/]+)\/update$/)?.[1];
+    if (id && json && typeof json === 'object' && 'name' in json && typeof json.name === 'string') {
+      pendingNames[id] = json.name;
+    }
+  }
+
+  // As ações da lista são sempre o mesmo objeto, que chama a versão mais recente delas.
+  const latestActions = useRef<RouteListActions>(null!);
+  latestActions.current = {
+    reorder,
+    open: item => {
+      const isFolder = isRequestGroup(item.doc);
+      if (isFolder) {
+        groupMetaPatcher(item.doc._id, { collapsed: !item.collapsed });
+      }
+      navigate(`/organization/${organizationId}/project/${projectId}/workspace/${workspaceId}/debug/${isFolder ? 'request-group' : 'request'}/${item.doc._id}?${searchParams.toString()}`);
+    },
+    rename: (item, name) => (isRequestGroup(item.doc) ? patchGroup : patchRequest)(item.doc._id, { name }),
+  };
+  const [routeListActions] = useState<RouteListActions>(() => ({
+    open: item => latestActions.current.open(item),
+    rename: (item, name) => latestActions.current.rename(item, name),
+    reorder: event => latestActions.current.reorder(event),
+  }));
 
   const expandAllForRequestFetcher = useFetcher();
 
@@ -710,10 +679,10 @@ export const Debug: FC = () => {
     if (expandAllForRequestFetcher.state !== 'idle' && expandAllForRequestFetcher.data && requestId) {
       setTimeout(() => {
         const activeIndex = collection.findIndex(item => item.doc._id === requestId);
-        activeIndex && virtualizer.scrollToIndex(activeIndex);
+        activeIndex && routeListRef.current?.scrollToIndex(activeIndex);
       }, 100);
     }
-  }, [collection, expandAllForRequestFetcher.data, expandAllForRequestFetcher.state, requestId, virtualizer]);
+  }, [collection, expandAllForRequestFetcher.data, expandAllForRequestFetcher.state, requestId]);
 
   const [direction, setDirection] = useState<'horizontal' | 'vertical'>(settings.forceVerticalLayout ? 'vertical' : 'horizontal');
   useEffect(() => {
@@ -1027,62 +996,16 @@ export const Debug: FC = () => {
               }}
             </GridList>
 
-            <div className='flex-1 overflow-y-auto' ref={parentRef} >
-              <GridList
-                id="sidebar-request-gridlist"
-                style={{ height: virtualizer.getTotalSize() }}
-                items={virtualizer.getVirtualItems()}
-                className="relative"
-                aria-label="Request Collection"
-                key={sortOrder}
-                dragAndDropHooks={sortOrder === 'type-manual' ? collectionDragAndDrop.dragAndDropHooks : undefined}
-                onAction={key => {
-                  const id = key.toString();
-                  if (isRequestGroupId(id)) {
-                    const item = collection.find(i => i.doc._id === id);
-                    if (item) {
-                      groupMetaPatcher(item.doc._id, { collapsed: !item.collapsed });
-                      navigate(`/organization/${organizationId}/project/${projectId}/workspace/${workspaceId}/debug/request-group/${id}?${searchParams.toString()}`);
-                      return;
-                    }
-                  }
-                  navigate(`/organization/${organizationId}/project/${projectId}/workspace/${workspaceId}/debug/request/${id}?${searchParams.toString()}`);
-                }}
-              >
-                {virtualItem => {
-                  const item = visibleCollection[virtualItem.index];
-                  let label = item.doc.name;
-                  if (isRequest(item.doc)) {
-                    label = `${getMethodShortHand(item.doc)} ${label}`;
-                  } else if (isWebSocketRequest(item.doc)) {
-                    label = `WS ${label}`;
-                  } else if (isGrpcRequest(item.doc)) {
-                    label = `gRPC ${label}`;
-                  }
-
-                  return <CollectionGridListItem
-                    {...{
-                      label,
-                      style: {
-                        height: `${virtualItem.size}`,
-                        transform: `translateY(${virtualItem.start}px)`,
-                      },
-                      item,
-                      navigate,
-                      organizationId,
-                      projectId,
-                      workspaceId,
-                      searchParams,
-                      groupMetaPatcher,
-                      patchGroup,
-                      patchRequest,
-                      activeEnvironment,
-                      activeProject,
-                    }}
-                  />;
-                }}
-              </GridList>
-            </div>
+            <RouteList
+              ref={routeListRef}
+              items={visibleItems}
+              selectedIds={[requestId, requestGroupId].filter(Boolean).join(',')}
+              pendingNames={useSame(pendingNames, (a, b) => JSON.stringify(a) === JSON.stringify(b))}
+              sortOrder={sortOrder}
+              activeEnvironment={useSame(activeEnvironment, sameDoc)}
+              activeProject={useSame(activeProject, sameDoc)}
+              actions={routeListActions}
+            />
           </div>
 
           <WorkspaceSyncDropdown />
@@ -1205,145 +1128,3 @@ export const Debug: FC = () => {
 };
 
 export default Debug;
-
-const CollectionGridListItem = ({
-  label,
-  activeEnvironment,
-  activeProject,
-  item,
-  organizationId,
-  patchGroup,
-  patchRequest,
-  projectId,
-  workspaceId,
-  style,
-}: {
-  label: string;
-  item: Child;
-  style: React.CSSProperties;
-  navigate: NavigateFunction;
-  organizationId: string;
-  projectId: string;
-  workspaceId: string;
-  searchParams: URLSearchParams;
-  groupMetaPatcher: (requestGroupId: string, patch: Partial<RequestGroupMeta>) => void;
-  patchGroup: (requestGroupId: string, patch: Partial<RequestGroup>) => void;
-  patchRequest: (requestId: string, patch: Partial<GrpcRequest> | Partial<Request> | Partial<WebSocketRequest>) => void;
-  activeEnvironment: Environment;
-  activeProject: Project;
-}): React.ReactNode => {
-  const [isEditable, setIsEditable] = useState(false);
-  const [isContextMenuOpen, setIsContextMenuOpen] = useState(false);
-
-  const action = isRequestGroup(item.doc) ? `/organization/${organizationId}/project/${projectId}/workspace/${workspaceId}/debug/request-group/${item.doc._id}/update` : `/organization/${organizationId}/project/${projectId}/workspace/${workspaceId}/debug/request/${item.doc._id}/update`;
-
-  const patchFetcher = useFetchers().find(f => f.formAction === action);
-
-  const name = patchFetcher?.json && typeof patchFetcher.json === 'object' && 'name' in patchFetcher.json && typeof patchFetcher.json.name === 'string' ? patchFetcher.json.name : item.doc.name;
-
-  const params = useParams() as { requestId?: string; requestGroupId?: string };
-
-  const isSelected = item.doc._id === params.requestId || item.doc._id === params.requestGroupId;
-
-  return (
-    <GridListItem
-      id={item.doc._id}
-      className={`group outline-none absolute top-0 left-0 select-none w-full ${isRequestGroup(item.doc) ? 'data-[drop-target]:bg-[--hl-md]' : 'data-[drop-target]:border-b border-solid data-[drop-target]:border-[--color-surprise]'}`}
-      textValue={label}
-      data-testid={item.doc.name}
-      style={style}
-    >
-      <div
-        onContextMenu={e => {
-          e.preventDefault();
-          setIsContextMenuOpen(true);
-        }}
-        onDoubleClick={() => setIsEditable(true)}
-        data-selected={isSelected}
-        className="flex select-none outline-none data-[selected=true]:text-[--color-font] relative group-hover:bg-[--hl-xs] group-focus:bg-[--hl-sm] transition-colors gap-2 px-4 items-center h-[--line-height-xs] w-full overflow-hidden text-[--hl]"
-        style={{
-          paddingLeft: `${item.level + 1}rem`,
-        }}
-      >
-        <span data-selected={isSelected} className="data-[selected=true]:bg-[--color-surprise] transition-colors top-0 left-0 absolute h-full w-[2px] bg-transparent" />
-        <Button slot="drag" className="hidden" />
-        {isRequest(item.doc) && (
-          <span
-            aria-hidden
-            role="presentation"
-            className={`w-10 flex-shrink-0 flex text-[0.65rem] rounded-sm border border-solid border-[--hl-sm] items-center justify-center
-                                ${{
-                'GET': 'text-[--color-font-surprise] bg-[rgba(var(--color-surprise-rgb),0.5)]',
-                'POST': 'text-[--color-font-success] bg-[rgba(var(--color-success-rgb),0.5)]',
-                'HEAD': 'text-[--color-font-info] bg-[rgba(var(--color-info-rgb),0.5)]',
-                'OPTIONS': 'text-[--color-font-info] bg-[rgba(var(--color-info-rgb),0.5)]',
-                'DELETE': 'text-[--color-font-danger] bg-[rgba(var(--color-danger-rgb),0.5)]',
-                'PUT': 'text-[--color-font-warning] bg-[rgba(var(--color-warning-rgb),0.5)]',
-                'PATCH': 'text-[--color-font-notice] bg-[rgba(var(--color-notice-rgb),0.5)]',
-              }[item.doc.method] || 'text-[--color-font] bg-[--hl-md]'}`}
-          >
-            {getMethodShortHand(item.doc)}
-          </span>
-        )}
-        {isWebSocketRequest(item.doc) && (
-          <span aria-hidden role="presentation" className="w-10 flex-shrink-0 flex text-[0.65rem] rounded-sm border border-solid border-[--hl-sm] items-center justify-center text-[--color-font-notice] bg-[rgba(var(--color-notice-rgb),0.5)]">
-            WS
-          </span>
-        )}
-        {isGrpcRequest(item.doc) && (
-          <span aria-hidden role="presentation" className="w-10 flex-shrink-0 flex text-[0.65rem] rounded-sm border border-solid border-[--hl-sm] items-center justify-center text-[--color-font-info] bg-[rgba(var(--color-info-rgb),0.5)]">
-            gRPC
-          </span>
-        )}
-        {isRequestGroup(item.doc) && (
-          <span>
-            <Icon
-              className="w-6 flex-shrink-0"
-              icon={item.collapsed ? 'folder' : 'folder-open'}
-            />
-          </span>
-        )}
-        <EditableInput
-          editable={isEditable}
-          onEditableChange={setIsEditable}
-          value={getRequestNameOrFallback({ ...item.doc, name })}
-          name="request name"
-          ariaLabel={label}
-          className="px-1 flex-1 hover:!bg-transparent"
-          onSubmit={name => {
-            if (isRequestGroup(item.doc)) {
-              patchGroup(item.doc._id, { name });
-            } else {
-              patchRequest(item.doc._id, { name });
-            }
-          }}
-        />
-        {isWebSocketRequest(item.doc) && <WebSocketSpinner requestId={item.doc._id} />}
-        {isGraphqlSubscriptionRequest(item.doc) && <WebSocketSpinner requestId={item.doc._id} />}
-        {isRequest(item.doc) && <RequestTiming requestId={item.doc._id} />}
-        {isEventStreamRequest(item.doc) && <EventStreamSpinner requestId={item.doc._id} />}
-        {item.pinned && (
-          <Icon className='text-[--font-size-sm]' icon="thumb-tack" />
-        )}
-        {isRequestGroup(item.doc) ? (
-          <RequestGroupActionsDropdown
-            requestGroup={item.doc}
-            onRename={() => setIsEditable(true)}
-            isOpen={isContextMenuOpen}
-            onOpenChange={setIsContextMenuOpen}
-          />
-        ) : (
-          <RequestActionsDropdown
-            activeEnvironment={activeEnvironment}
-            activeProject={activeProject}
-            request={item.doc}
-            onRename={() => setIsEditable(true)}
-            isPinned={item.pinned}
-            isOpen={isContextMenuOpen}
-            onOpenChange={setIsContextMenuOpen}
-          />
-        )}
-      </div>
-    </GridListItem>
-  );
-};

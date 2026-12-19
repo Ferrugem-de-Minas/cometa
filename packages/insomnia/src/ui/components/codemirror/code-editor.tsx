@@ -22,6 +22,7 @@ import { jsonPrettify } from '../../../utils/prettify/json';
 import { queryXPath } from '../../../utils/xpath/query';
 import { useGatedNunjucks } from '../../context/nunjucks/use-gated-nunjucks';
 import { useEditorRefresh } from '../../hooks/use-editor-refresh';
+import { useSaveOnPause } from '../../hooks/use-save-on-pause';
 import { useRootLoaderData } from '../../routes/root';
 import { Icon } from '../icon';
 import { createKeybindingsHandler, useDocBodyKeyboardShortcuts } from '../keydown-binder';
@@ -97,6 +98,8 @@ export interface CodeEditorProps {
   onBlur?: (e: FocusEvent) => void;
   onFocus?: (e: Event, editor?: CodeMirror.Editor) => void;
   onChange?: (value: string) => void;
+  /** Quanto esperar sem digitação antes de chamar onChange. */
+  saveDelay?: number;
   onCursorActivity?: (doc: CodeMirror.Editor) => void;
   onPaste?: (value: string) => string;
   onClickLink?: CodeMirrorLinkClickCallback;
@@ -171,6 +174,7 @@ export const CodeEditor = memo(forwardRef<CodeEditorHandle, CodeEditorProps>(({
   onFocus,
   onBlur,
   onChange,
+  saveDelay = DEBOUNCE_MILLIS,
   onCursorActivity,
   onPaste,
   onClickLink,
@@ -500,31 +504,26 @@ export const CodeEditor = memo(forwardRef<CodeEditorHandle, CodeEditorProps>(({
 
   useEditorRefresh(reinitialize);
 
-  useEffect(() => {
-    const fn = misc.debounce((doc: CodeMirror.Editor) => {
-      if (onChange) {
-        const value = doc.getValue()?.trim() || '';
-        // Disable linting if the document reaches a maximum size or is empty
-        const withinLintingThresholds = value.length > 0 && value.length < MAX_SIZE_FOR_LINTING;
-        const isLintPropOn = !noLint;
-        const shouldLint = withinLintingThresholds && isLintPropOn;
-        const lintOption = lintOptions || true;
-        try {
-          const newValue = shouldLint ? lintOption : false;
-          if (!deepEqual(codeMirror.current?.getOption('lint'), newValue)) {
-            tryToSetOption('lint', newValue);
-          }
-        } catch (err) {
-          console.log('[codemirror] Failed to set CodeMirror option', err.message);
+  useSaveOnPause(codeMirror, useCallback((doc: CodeMirror.Editor) => {
+    if (onChange) {
+      const value = doc.getValue()?.trim() || '';
+      // Disable linting if the document reaches a maximum size or is empty
+      const withinLintingThresholds = value.length > 0 && value.length < MAX_SIZE_FOR_LINTING;
+      const isLintPropOn = !noLint;
+      const shouldLint = withinLintingThresholds && isLintPropOn;
+      const lintOption = lintOptions || true;
+      try {
+        const newValue = shouldLint ? lintOption : false;
+        if (!deepEqual(codeMirror.current?.getOption('lint'), newValue)) {
+          tryToSetOption('lint', newValue);
         }
-        onChange(doc.getValue() || '');
-        setOriginalCode(doc.getValue() || '');
+      } catch (err) {
+        console.log('[codemirror] Failed to set CodeMirror option', err.message);
       }
-    }, DEBOUNCE_MILLIS);
-
-    codeMirror.current?.on('changes', fn);
-    return () => codeMirror.current?.off('changes', fn);
-  }, [lintOptions, noLint, onChange]);
+      onChange(doc.getValue() || '');
+      setOriginalCode(doc.getValue() || '');
+    }
+  }, [lintOptions, noLint, onChange]), saveDelay);
 
   useEffect(() => {
     const handleOnBlur = (_: CodeMirror.Editor, e: FocusEvent) => onBlur?.(e);

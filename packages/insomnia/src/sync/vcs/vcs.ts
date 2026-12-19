@@ -136,6 +136,10 @@ export class VCS {
   }
 
   async switchAndCreateBackendProjectIfNotExist(rootDocumentId: string, name: string) {
+    // Cometa: a tela chama isto a cada recarga; se já está no projeto, não relê o disco.
+    if (this._backendProject?.rootDocumentId === rootDocumentId) {
+      return;
+    }
     const project = await this._getOrCreateBackendProjectByRootDocument(rootDocumentId, name);
     await this.setBackendProject(project);
   }

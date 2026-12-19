@@ -15,6 +15,7 @@ import { SegmentEvent } from '../analytics';
 import { useReadyState } from '../hooks/use-ready-state';
 import { useRequestPatcher } from '../hooks/use-request';
 import { useRequestMetaPatcher } from '../hooks/use-request';
+import { TYPING_PAUSE_MILLIS } from '../hooks/use-save-on-pause';
 import { useTimeoutWhen } from '../hooks/useTimeoutWhen';
 import type { ConnectActionParams, RequestLoaderData, SendActionParams } from '../routes/request';
 import { useRootLoaderData } from '../routes/root';
@@ -245,6 +246,8 @@ export const RequestUrlBar = forwardRef<RequestUrlBarHandle, Props>(({
           placeholder="https://api.myproduct.com/v1/users"
           defaultValue={url}
           onChange={url => patchRequest(requestId, { url })}
+          // Connect usa a rota que está na tela, então ela não pode ficar para trás.
+          saveDelay={isRealtimeRequest ? undefined : TYPING_PAUSE_MILLIS}
           onKeyDown={createKeybindingsHandler({
             'Enter': () => sendOrConnect(),
           })}

@@ -13,6 +13,7 @@ import { getTagDefinitions } from '../../../templating/index';
 import { extractNunjucksTagFromCoords, type NunjucksParsedTag, type nunjucksTagContextMenuOptions } from '../../../templating/utils';
 import { useNunjucks } from '../../context/nunjucks/use-nunjucks';
 import { useEditorRefresh } from '../../hooks/use-editor-refresh';
+import { useSaveOnPause } from '../../hooks/use-save-on-pause';
 import { useRootLoaderData } from '../../routes/root';
 import { showModal } from '../modals';
 import { NunjucksModal } from '../modals/nunjucks-modal';
@@ -22,6 +23,8 @@ export interface OneLineEditorProps {
   getAutocompleteConstants?: () => string[] | PromiseLike<string[]>;
   id: string;
   onChange: (value: string) => void;
+  /** Quanto esperar sem digitação antes de chamar onChange. */
+  saveDelay?: number;
   onKeyDown?: (event: KeyboardEvent, value: string) => void;
   placeholder?: string;
   readOnly?: boolean;
@@ -44,6 +47,7 @@ export const OneLineEditor = forwardRef<OneLineEditorHandle, OneLineEditorProps>
   getAutocompleteConstants,
   id,
   onChange,
+  saveDelay = DEBOUNCE_MILLIS,
   onKeyDown,
   placeholder,
   readOnly,
@@ -236,15 +240,7 @@ export const OneLineEditor = forwardRef<OneLineEditorHandle, OneLineEditorProps>
       };
   }, [type]);
 
-  useEffect(() => {
-    const fn = misc.debounce((doc: CodeMirror.Editor) => {
-      if (onChange) {
-        onChange(doc.getValue() || '');
-      }
-    }, DEBOUNCE_MILLIS);
-    codeMirror.current?.on('changes', fn);
-    return () => codeMirror.current?.off('changes', fn);
-  }, [onChange]);
+  useSaveOnPause(codeMirror, useCallback(doc => onChange?.(doc.getValue() || ''), [onChange]), saveDelay);
 
   useEffect(() => {
     const unsubscribe = window.main.on('context-menu-command', (_, { key, tag, nunjucksTag }) => {
