@@ -8,6 +8,7 @@
 mod fs;
 mod githttp;
 mod grpc;
+mod background;
 pub mod mcp;
 mod mock;
 mod plugins;
@@ -106,6 +107,7 @@ pub fn run() {
             mock::mock_api,
             plugins::install_plugin,
             githttp::git_http,
+            background::save_background,
             mcp::mcp_command,
             mcp::mcp_attention,
             mcp::mcp_ready,
@@ -119,6 +121,7 @@ pub fn run() {
             app.manage(mock);
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Cometa")
+                .background_color(background::load(&handle))
                 .inner_size(1400.0, 900.0)
                 .min_inner_size(900.0, 600.0)
                 .initialization_script(&env_script(&handle, &mock_url))

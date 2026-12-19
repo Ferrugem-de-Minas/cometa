@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import Color from 'color';
 
 import { getAppDefaultTheme } from '../common/constants';
@@ -356,6 +357,14 @@ export async function setTheme(themeName: string) {
   }
 
   body.setAttribute('theme', themeName);
+
+  // Cometa: a próxima abertura já começa com este fundo (src-tauri/src/background.rs).
+  try {
+    const background = themes.find(t => t.theme.name === themeName)?.theme.theme.background?.default;
+    invoke('save_background', { color: Color(background || baseTheme.background.default).hex() }).catch(() => { });
+  } catch {
+    // Cor que não dá para ler num tema de plugin: fica a anterior.
+  }
 
   for (const theme of themes) {
     let themeCSS = generateThemeCSS(theme.theme);
