@@ -7,7 +7,7 @@ import * as models from '../models';
 import { type Environment, EnvironmentKvPairDataType, EnvironmentType } from '../models/environment';
 import type { Request, RequestBody, RequestHeader, RequestParameter } from '../models/request';
 import type { RequestGroup } from '../models/request-group';
-import { type Aliases, type Collection, describe, isFolder, isHttp, type Item } from './collection';
+import { type Aliases, type Collection, describe, describeFolder, isFolder, isHttp, type Item } from './collection';
 import { parseCurl } from './curl';
 import type { Journal } from './journal';
 import { HIDDEN } from './secrets';
@@ -23,9 +23,11 @@ export interface Result {
 export interface ToolContext {
   aliases: Aliases;
   journal: Journal;
-  confirm: (title: string, items: string[]) => Promise<boolean>;
+  confirm: (title: string, items: string[], yes: string) => Promise<boolean>;
   open: (requestId: string) => void;
 }
+
+const MAX_CURLS = 50;
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -145,7 +147,7 @@ const tools: Record<string, Tool> = {
   async ver_rota(args, ctx, c) {
     const docs = list(args.ids, 'ids').slice(0, 30).map(id => ({ id, doc: item(c, ctx, id) }));
     return {
-      text: docs.map(({ id, doc }) => `${id} "${doc.name}"\n${isHttp(doc) ? describe(doc) : '(sem detalhes para este tipo)'}`).join('\n\n'),
+      text: docs.map(({ id, doc }) => `${id} "${doc.name}"\n${isHttp(doc) ? describe(doc) : isFolder(doc) ? describeFolder(doc) : '(sem detalhes para este tipo)'}`).join('\n\n'),
       label: docs.length === 1 ? `Leu ${docs[0].doc.name}` : `Leu ${docs.length} rotas`,
       icon: 'eye',
     };
@@ -166,17 +168,64 @@ const tools: Record<string, Tool> = {
     return created(await ctx.journal.create<Request>(models.request.type, { method: 'GET', ...patch, parentId, metaSortKey: lastKey(c, parentId) }), ctx, c);
   },
 
-  async criar_rota_de_curl(args, ctx, c) {
-    const curl = parseCurl(str(args.curl, 'curl'));
-    const parentId = folderId(c, ctx, args.pasta);
-    const { method, url, parameters, headers, authentication, body, warnings } = curl;
-    const doc = await ctx.journal.create<Request>(models.request.type, {
-      name: url, method, url, parameters, headers, authentication: authentication as any, body,
-      ...requestPatch(args, { headers, parameters, body }),
-      parentId,
-      metaSortKey: lastKey(c, parentId),
+  async criar_rotas_de_curl(args, ctx, c) {
+    const items = list(args.itens, 'itens');
+    if (items.length > MAX_CURLS) {
+      fail(`mande até ${MAX_CURLS} comandos por vez`);
+    }
+    // Lê todos antes de criar: um cURL com defeito não deixa o pedido pela metade.
+    const drafts = items.map((i, at) => {
+      try {
+        const { method, url, parameters, headers, authentication, body, warnings } = parseCurl(str(i?.curl, 'curl'));
+        str(i.nome, 'nome');
+        const patch = { method, url, parameters, headers, authentication: authentication as any, body, ...requestPatch(i, { headers, parameters, body }) };
+        return { patch, parentId: folderId(c, ctx, i.pasta), warnings };
+      } catch (err) {
+        return fail(`${items.length > 1 ? `item ${at + 1}: ` : ''}${err instanceof Error ? err.message : err}${items.length > 1 ? '. Nenhuma rota foi criada' : ''}`);
+      }
     });
-    return created(doc, ctx, c, warnings.length ? `. Avise: ${warnings.join('; ')}` : '');
+    const keys = new Map<string, number>();
+    const out: Result[] = [];
+    for (const { patch, parentId, warnings } of drafts) {
+      const metaSortKey = keys.get(parentId) ?? lastKey(c, parentId);
+      keys.set(parentId, metaSortKey + 100);
+      const doc = await ctx.journal.create<Request>(models.request.type, { ...patch, parentId, metaSortKey });
+      out.push(created(doc, ctx, c, warnings.length ? `. Avise: ${warnings.join('; ')}` : ''));
+    }
+    return out.length === 1 ? out[0] : { text: out.map(r => r.text).join('\n'), label: `Criou ${out.length} rotas de cURL`, icon: 'plus' };
+  },
+
+  async definir_scripts(args, ctx, c) {
+    const items = list(args.itens, 'itens').map(i => {
+      const doc = item(c, ctx, i?.id);
+      if (!isHttp(doc) && !isFolder(doc)) {
+        return fail(`"${i.id}" não aceita scripts; só rotas HTTP e pastas`);
+      }
+      const patch: Pick<Request, 'preRequestScript' | 'afterResponseScript'> = {};
+      for (const [field, key] of [['antes_do_envio', 'preRequestScript'], ['depois_da_resposta', 'afterResponseScript']] as const) {
+        if (i[field] !== undefined) {
+          patch[key] = i[field] === null ? '' : typeof i[field] === 'string' ? i[field] : fail(`"${field}" precisa ser texto`);
+        }
+      }
+      return Object.keys(patch).length ? { doc, patch } : fail(`nada para mudar em "${i.id}"`);
+    });
+    const show = (when: string, code?: string) => (code === undefined ? [] : [code.trim() ? `${when}:\n${code}` : `${when}: tirar o script`]);
+    const ok = await ctx.confirm(
+      `Salvar scripts em ${plural(items.length, 'item', 'itens')}? Eles rodam sozinhos a cada envio.`,
+      items.map(({ doc, patch }) => [
+        `${isFolder(doc) ? `Pasta ${doc.name} (vale para todas as rotas dentro)` : `${doc.method} ${doc.name}`}`,
+        ...show('Antes do envio', patch.preRequestScript),
+        ...show('Depois da resposta', patch.afterResponseScript),
+      ].join('\n')),
+      'Salvar',
+    );
+    if (!ok) {
+      return { text: 'o usuário não deixou salvar os scripts; nada mudou', label: 'Scripts recusados', icon: 'ban' };
+    }
+    for (const { doc, patch } of items) {
+      await ctx.journal.update<Request | RequestGroup>(doc, patch);
+    }
+    return { text: `${plural(items.length, 'item alterado', 'itens alterados')}`, label: `Definiu scripts em ${items.length === 1 ? items[0].doc.name : `${items.length} itens`}`, icon: 'scroll' };
   },
 
   async editar_rota(args, ctx, c) {
@@ -260,7 +309,7 @@ const tools: Record<string, Tool> = {
     const docs = [...new Set(list(args.ids, 'ids').map(id => item(c, ctx, id)))];
     const inside = (id: string): number => (c.children.get(id) || []).reduce((n, d) => n + (isFolder(d) ? inside(d._id) : 1), 0);
     const names = docs.map(d => (isFolder(d) ? `Pasta ${d.name} (${plural(inside(d._id), 'rota', 'rotas')} dentro)` : `${isHttp(d) ? d.method : ''} ${d.name}`.trim()));
-    if (!(await ctx.confirm(`Excluir ${plural(docs.length, 'item', 'itens')}?`, names))) {
+    if (!(await ctx.confirm(`Excluir ${plural(docs.length, 'item', 'itens')}?`, names, 'Excluir'))) {
       return { text: 'o usuário não deixou excluir; nada foi apagado', label: 'Exclusão cancelada', icon: 'ban' };
     }
     for (const { _id, type } of docs) {

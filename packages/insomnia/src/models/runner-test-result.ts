@@ -19,6 +19,8 @@ export interface RunnerResultPerRequest {
   requestName: string;
   requestUrl: string;
   responseCode: number;
+  /** Cometa: por que o envio falhou. */
+  error?: string;
 }
 
 export interface ResponseInfo {

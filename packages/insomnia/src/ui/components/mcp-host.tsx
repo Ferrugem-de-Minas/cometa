@@ -2,14 +2,22 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import React, { type FC, useEffect, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
-import { useNavigate, useRevalidator } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 
-import { handle, type McpApp } from '../../mcp/handle';
+import type { McpApp } from '../../mcp/app';
+import { isHttp } from '../../mcp/collection';
+import { handle } from '../../mcp/handle';
 import * as models from '../../models';
+import { useMcpRefresh } from '../hooks/use-mcp-refresh';
+import type { runCollectionActionParams } from '../routes/runner';
 import { Icon } from './icon';
 
-/** Um pouco menos que o limite do lado Rust, para a resposta ainda chegar. */
+/** Sem resposta do usuário nesse tempo, vale como "não". */
 const CONFIRM_TIMEOUT = 4.5 * 60 * 1000;
+
+const attention = (on: boolean) => invoke('mcp_attention', { on }).catch(() => { });
+const calm = () => attention(false);
 
 interface Question {
   title: string;
@@ -21,17 +29,18 @@ interface Question {
 /** Atende o MCP enquanto o app está aberto e mostra as confirmações em qualquer tela. */
 export const McpHost: FC = () => {
   const navigate = useNavigate();
-  const { revalidate } = useRevalidator();
+  const refresh = useMcpRefresh();
   const [question, setQuestion] = useState<Question | null>(null);
-  const router = useRef({ navigate, revalidate });
-  router.current = { navigate, revalidate };
+  const router = useRef({ navigate, refresh });
+  router.current = { navigate, refresh };
 
   useEffect(() => {
     const cancelled = new Set<string>();
     const open = new Map<string, () => void>();
 
     const app = (callId: string): McpApp => ({
-      refresh: () => router.current.revalidate(),
+      refresh: () => router.current.refresh(),
+      cancelled: () => cancelled.has(callId),
       openIn: async (workspaceId, requestId) => {
         const workspace = await models.workspace.getById(workspaceId);
         const project = workspace && await models.project.getById(workspace.parentId);
@@ -48,12 +57,13 @@ export const McpHost: FC = () => {
           clearTimeout(timer);
           open.delete(callId);
           setQuestion(null);
+          attention(false);
           resolve(value);
         };
         const timer = setTimeout(() => answer(false), CONFIRM_TIMEOUT);
         open.set(callId, () => answer(false));
         setQuestion({ title, items, yes, answer });
-        invoke('mcp_attention').catch(() => { });
+        attention(true);
       }),
       send: async (workspaceId, requestId) => {
         const { sendAction } = await import('../routes/request');
@@ -71,7 +81,36 @@ export const McpHost: FC = () => {
         }
         return response;
       },
+      run: async (workspaceId, routes, { folderId, iterations, bail, delay }) => {
+        const { runCollectionAction, getExecution, cancelExecution } = await import('../routes/runner');
+        if (getExecution(workspaceId) !== undefined) {
+          throw new Error('o Runner já está rodando nesta coleção; espere terminar');
+        }
+        if (cancelled.has(callId)) {
+          throw new Error('cancelado');
+        }
+        const workspace = await models.workspace.getById(workspaceId);
+        const project = workspace && await models.project.getById(workspace.parentId);
+        const input: runCollectionActionParams = {
+          requests: routes.map(r => ({ id: r._id, name: r.name, url: r.url, method: isHttp(r) ? r.method : '', parentId: r.parentId, ancestorIds: [], ancestorNames: [] })),
+          iterationCount: iterations, delay, bail, userUploadEnvs: [], targetFolderId: folderId,
+        };
+        open.set(callId, () => cancelExecution(workspaceId));
+        try {
+          const result = await runCollectionAction({
+            request: new Request('http://cometa.local/run', { method: 'POST', body: JSON.stringify(input) }),
+            params: { organizationId: project?.parentId, projectId: project?._id, workspaceId },
+            context: undefined,
+          } as any);
+          return result instanceof Response ? new URL(result.headers.get('Location') || '/', 'http://cometa.local').searchParams.get('error') : null;
+        } finally {
+          open.delete(callId);
+        }
+      },
       readBody: async response => {
+        if (!response.bodyPath) {
+          return '';
+        }
         const { preloadFiles } = await import('../../tauri/bridge/fs-core');
         await preloadFiles([response.bodyPath]);
         return models.response.getBodyBuffer(response, '')?.toString('utf8') || '';
@@ -91,8 +130,10 @@ export const McpHost: FC = () => {
       }),
     ]);
     listeners.then(() => invoke('mcp_ready', { ready: true }));
+    window.addEventListener('focus', calm);
     return () => {
       invoke('mcp_ready', { ready: false });
+      window.removeEventListener('focus', calm);
       open.forEach(close => close());
       listeners.then(off => off.forEach(f => f()));
     };
@@ -102,13 +143,14 @@ export const McpHost: FC = () => {
     return null;
   }
   const button = 'px-4 py-2 rounded-sm text-sm border border-solid border-[--hl-md] text-[--color-font] hover:bg-[--hl-xs] transition-colors';
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div role="alertdialog" aria-modal="true" aria-label={question.title} className="w-[480px] max-w-[90vw] flex flex-col gap-3 p-5 rounded-md border border-solid border-[--hl-md] bg-[--color-bg] text-[--color-font] shadow-lg">
+  // Acima de tudo: com um menu ou janela do app aberto, ele engoliria o primeiro clique.
+  return createPortal(
+    <div data-react-aria-top-layer="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+      <div role="alertdialog" aria-modal="true" aria-label={question.title} className="w-[560px] max-w-[90vw] flex flex-col gap-3 p-5 rounded-md border border-solid border-[--hl-md] bg-[--color-bg] text-[--color-font] shadow-lg">
         <p className="flex items-center gap-2 text-xs text-[--hl]"><Icon icon="terminal" /> Pedido do terminal</p>
         <p className="font-semibold leading-normal">{question.title}</p>
-        <ul className="text-sm max-h-60 overflow-y-auto flex flex-col gap-1">
-          {question.items.map((item, i) => <li key={i} className="[overflow-wrap:anywhere] leading-normal">{item}</li>)}
+        <ul className="text-sm max-h-[50vh] overflow-y-auto flex flex-col gap-1">
+          {question.items.map((item, i) => <li key={i} className="[overflow-wrap:anywhere] whitespace-pre-wrap leading-normal">{item}</li>)}
         </ul>
         {/* O foco não vai para nenhum botão: um Enter digitado em outro campo não confirma nada. */}
         <div className="flex justify-end gap-2">
@@ -116,6 +158,7 @@ export const McpHost: FC = () => {
           <Button className={`${button} !border-[--color-danger] !text-[--color-danger]`} onPress={() => question.answer(true)}>{question.yes}</Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

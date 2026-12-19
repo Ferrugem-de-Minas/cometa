@@ -1,4 +1,6 @@
 /** Guarda como estava cada coisa antes de o terminal mexer, para o "Desfazer". */
+import deepEqual from 'deep-equal';
+
 import { database as db } from '../common/database';
 import * as models from '../models';
 import type { BaseModel } from '../models';
@@ -7,6 +9,9 @@ interface Entry {
   before: BaseModel | null;
   after: BaseModel | null;
 }
+
+/** Enviar uma rota com script regrava o ambiente sem mudar nada, então a data não serve para comparar. */
+const sameContent = (a: BaseModel, b: BaseModel) => deepEqual({ ...a, modified: 0 }, { ...b, modified: 0 });
 
 export class Journal {
   private entries = new Map<string, Entry>();
@@ -24,6 +29,11 @@ export class Journal {
     const doc = await db.docCreate<T>(type, patch as any);
     this.record(doc._id, null, doc);
     return doc;
+  }
+
+  /** Registra algo que outra parte do app acabou de criar. */
+  adopt(doc: BaseModel) {
+    this.record(doc._id, null, doc);
   }
 
   async update<T extends BaseModel>(doc: T, patch: Partial<T>): Promise<T> {
@@ -55,7 +65,7 @@ export class Journal {
       }
       const now = await db.get<BaseModel>(type, (before || after)!._id);
       if (before && after) {
-        if (!now || now.modified !== after.modified) {
+        if (!now || !sameContent(now, after)) {
           kept++;
         } else {
           await db.update(before);
@@ -63,12 +73,16 @@ export class Journal {
       } else if (before && !now) {
         await db.insert(before);
       } else if (after && now) {
-        created.push(now);
+        if (sameContent(now, after)) {
+          created.push(now);
+        } else {
+          kept++;
+        }
       }
     }
     // As criadas saem por último, de dentro para fora. Pasta que ganhou algo do usuário fica.
     const ids = new Set(created.map(d => d._id));
-    const own = new Set([models.requestMeta.type, models.requestGroupMeta.type, models.response.type, models.requestVersion.type]);
+    const own = new Set([models.requestMeta.type, models.requestGroupMeta.type, models.response.type, models.requestVersion.type, models.workspaceMeta.type, models.cookieJar.type, models.runnerTestResult.type]);
     for (const doc of created) {
       const inside = await db.withDescendants(doc);
       if (inside.some(d => !ids.has(d._id) && !own.has(d.type))) {

@@ -6,7 +6,7 @@ import type { GrpcRequest } from '../models/grpc-request';
 import type { Request } from '../models/request';
 import type { RequestGroup } from '../models/request-group';
 import type { WebSocketRequest } from '../models/websocket-request';
-import { maskBody, maskText, maskUrl, maskValue } from './secrets';
+import { maskBody, maskScript, maskText, maskUrl, maskValue } from './secrets';
 
 export type Route = Request | WebSocketRequest | GrpcRequest;
 export type Item = Route | RequestGroup;
@@ -125,8 +125,24 @@ export function outline(c: Collection, aliases: Aliases, { folderId, only }: Out
   return out.join('\n');
 }
 
+function describeScripts(doc: Pick<Request, 'preRequestScript' | 'afterResponseScript'>): string[] {
+  return ([['script antes do envio', doc.preRequestScript], ['script depois da resposta', doc.afterResponseScript]] as const)
+    .filter(([, code]) => code?.trim())
+    .map(([title, code]) => `${title}:\n${cut(maskScript(code!), 8000)}`);
+}
+
+/** O que uma pasta passa para as rotas de dentro. */
+export function describeFolder(doc: RequestGroup): string {
+  const vars = Object.entries(doc.environment || {}).map(([k, v]) => `  ${k}=${cut(maskValue(k, v), 300)}`);
+  return [
+    ...(doc.description ? [`descrição: ${line(doc.description, 500)}`] : []),
+    ...(vars.length ? ['variáveis da pasta (valem mais que as do ambiente):', ...vars] : []),
+    ...describeScripts(doc),
+  ].join('\n') || '(pasta sem variáveis nem scripts)';
+}
+
 /** Tudo de uma requisição, menos os segredos. */
-export function describe(doc: Pick<Request, 'method' | 'url' | 'headers' | 'parameters' | 'body' | 'authentication'> & { description?: string }): string {
+export function describe(doc: Pick<Request, 'method' | 'url' | 'headers' | 'parameters' | 'body' | 'authentication' | 'preRequestScript' | 'afterResponseScript'> & { description?: string }): string {
   const pair = (p: { name: string; value: string; disabled?: boolean }) => `  ${p.name}: ${cut(maskValue(p.name, p.value), 300)}${p.disabled ? ' (desligado)' : ''}`;
   const out = [`${doc.method} ${maskUrl(doc.url)}`];
   if (doc.parameters?.length) {
@@ -150,5 +166,6 @@ export function describe(doc: Pick<Request, 'method' | 'url' | 'headers' | 'para
   if (doc.description) {
     out.push(`descrição: ${line(doc.description, 500)}`);
   }
+  out.push(...describeScripts(doc));
   return out.join('\n');
 }

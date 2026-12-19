@@ -1,10 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import React, { type FC, useEffect, useState } from 'react';
 import { Button, Dialog, DialogTrigger, Popover } from 'react-aria-components';
-import { useRevalidator } from 'react-router-dom';
 
 import { undoFromScreen } from '../../mcp/handle';
 import { type Entry, undoable, useHistory } from '../../mcp/history';
+import { useMcpRefresh } from '../hooks/use-mcp-refresh';
 import { Icon } from './icon';
 
 const button = 'px-3 py-1 flex items-center gap-2 rounded-sm text-xs border border-solid border-[--hl-md] hover:bg-[--hl-xs] disabled:opacity-50 transition-colors';
@@ -49,14 +49,14 @@ export const McpButton: FC = () => {
 };
 
 const Request: FC<{ entry: Entry }> = ({ entry }) => {
-  const { revalidate } = useRevalidator();
+  const refresh = useMcpRefresh();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const undo = async () => {
     setBusy(true);
     await undoFromScreen(entry).catch(err => setError(`Não consegui desfazer tudo: ${err instanceof Error ? err.message : err}`));
     setBusy(false);
-    revalidate();
+    refresh();
   };
   return (
     <div className="rounded-md border border-solid border-[--hl-sm] p-2 flex flex-col gap-2 text-xs">

@@ -32,6 +32,14 @@ export function maskBody(text: string): string {
   }
 }
 
+/** Em scripts: `senha = 'x'`, `token: "x"` e `set('token', 'x')`. */
+export function maskScript(code: string): string {
+  const hide = (all: string, head: string, name: string, quote: string, value: string) => (SECRET_NAME.test(name) && !TEMPLATE_ONLY.test(value) && value ? `${head}${quote}${HIDDEN}${quote}` : all);
+  return maskText(code
+    .replace(/(([\w$-]+)["'`]?\s*(?:[:=]|===?|!==?)\s*)(["'`])((?:\\.|(?!\3)[^\\])*)\3/g, hide)
+    .replace(/(\(\s*["'`]([\w.-]+)["'`]\s*,\s*)(["'`])((?:\\.|(?!\3)[^\\])*)\3/g, hide));
+}
+
 function walk(value: any, name = ''): any {
   if (Array.isArray(value)) {
     return value.map(v => walk(v, name));

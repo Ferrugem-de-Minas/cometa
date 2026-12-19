@@ -2,31 +2,18 @@
 import { database as db } from '../common/database';
 import * as models from '../models';
 import type { Project } from '../models/project';
-import type { Request } from '../models/request';
-import type { Response as SavedResponse } from '../models/response';
 import type { Workspace } from '../models/workspace';
+import { LOCAL_ORG_ID } from '../tauri/local-account';
+import type { McpApp } from './app';
 import { Aliases, type Collection, isFolder, isHttp, loadCollection, outline } from './collection';
 import { addResults, type Entry, journalFor, undo, undoable } from './history';
-import { maskBody, maskText, maskUrl, maskValue } from './secrets';
-import { type Result, runTool, TOOL_NAMES } from './tools';
+import { Journal } from './journal';
+import { pastResponses, runFolder, send } from './requests';
+import { runTool, TOOL_NAMES } from './tools';
 
 /** Abaixo do limite de resposta do Claude Code (25 mil tokens). */
 const PAGE = 40_000;
 const READ_ONLY = ['ver_rota', 'abrir_rota'];
-const MAX_SEND = 10;
-const MAX_BODY = 12_000;
-
-export type Confirm = (title: string, items: string[], yes: string) => Promise<boolean>;
-
-export interface McpApp {
-  refresh: () => void;
-  /** Abre uma rota de qualquer coleção. */
-  openIn: (workspaceId: string, requestId: string) => Promise<void>;
-  confirm: Confirm;
-  /** Envia como o botão Send; lança se a requisição nem chegou a sair. */
-  send: (workspaceId: string, requestId: string) => Promise<SavedResponse | null>;
-  readBody: (response: SavedResponse) => Promise<string>;
-}
 
 const aliases = new Aliases();
 
@@ -52,13 +39,22 @@ async function dispatch(tool: string, args: Record<string, any>, app: McpApp): P
   if (tool === 'listar_colecoes') {
     return listCollections();
   }
+  if (tool === 'criar_colecao') {
+    return createCollection(args, app);
+  }
   const c = await loadCollection(await findCollection(args.colecao));
   aliases.add(c);
   switch (tool) {
     case 'ver_colecao':
       return view(c, args);
     case 'enviar_requisicao':
-      return send(c, args, app);
+      return send(c, args, aliases, app);
+    case 'rodar_pasta':
+      return runFolder(c, args, aliases, app);
+    case 'ver_respostas':
+      return pastResponses(c, args, aliases, app);
+    case 'ativar_ambiente':
+      return activateEnvironment(c, args, app);
     case 'desfazer': {
       const last = undoable(c.id);
       if (!last) {
@@ -79,7 +75,7 @@ async function dispatch(tool: string, args: Record<string, any>, app: McpApp): P
     const result = await runTool(tool, args, {
       aliases,
       journal,
-      confirm: (title, items) => app.confirm(title, items, 'Excluir'),
+      confirm: app.confirm,
       open: id => app.openIn(c.id, id),
     }, c);
     if (!READ_ONLY.includes(tool)) {
@@ -100,10 +96,10 @@ async function dispatch(tool: string, args: Record<string, any>, app: McpApp): P
 }
 
 async function collections() {
-  const [workspaces, projects] = await Promise.all([db.all<Workspace>(models.workspace.type), db.all<Project>(models.project.type)]);
+  const [workspaces, all] = await Promise.all([db.all<Workspace>(models.workspace.type), db.all<Project>(models.project.type)]);
   return workspaces
     .filter(w => w.scope === 'collection' || w.scope === 'design')
-    .map(w => ({ id: w._id, alias: aliases.of(w._id), name: w.name, project: projects.find(p => p._id === w.parentId)?.name || '' }));
+    .map(w => ({ id: w._id, alias: aliases.of(w._id), name: w.name, projectId: w.parentId, project: all.find(p => p._id === w.parentId)?.name || '' }));
 }
 
 async function listCollections() {
@@ -111,7 +107,65 @@ async function listCollections() {
     const routes = [...(await loadCollection(w.id)).items.values()].filter(d => !isFolder(d)).length;
     return `${w.alias} "${w.name}" — projeto ${w.project}, ${routes} rota(s)`;
   }));
-  return lines.join('\n') || 'Não há coleções.';
+  const names = (await projects()).map(p => `${aliases.of(p._id)} "${p.name}"`).join('; ');
+  return `${lines.join('\n') || 'Não há coleções.'}\n\nProjetos: ${names || 'nenhum'}`;
+}
+
+const projects = async () => (await db.all<Project>(models.project.type)).filter(p => !models.project.isScratchpadProject(p));
+
+async function createCollection(args: Record<string, any>, app: McpApp): Promise<string> {
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const name = text(args.nome);
+  const newProject = text(args.projeto_novo);
+  if (!name) {
+    throw new Error('falta "nome"');
+  }
+  if (newProject && args.projeto) {
+    throw new Error('use "projeto" ou "projeto_novo", não os dois');
+  }
+  const all = await projects();
+  const list = all.map(p => `${aliases.of(p._id)} "${p.name}"`).join('; ');
+  const wanted = text(args.projeto).toLowerCase();
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const matches = wanted ? all.filter(p => aliases.of(p._id) === wanted || p._id === wanted || same(p.name, wanted)) : all;
+  if (newProject && all.some(p => same(p.name, newProject))) {
+    throw new Error(`já existe o projeto "${newProject}"; passe em "projeto"`);
+  }
+  if (!newProject && matches.length !== 1) {
+    throw new Error(`diga em qual projeto criar: ${list || 'não há projetos, use "projeto_novo"'}`);
+  }
+  if (!newProject && (await collections()).some(w => w.projectId === matches[0]._id && same(w.name, name))) {
+    throw new Error(`o projeto já tem a coleção "${name}"`);
+  }
+
+  const journal = new Journal();
+  const project = newProject
+    ? await journal.create<Project>(models.project.type, { name: newProject, parentId: all[0]?.parentId || LOCAL_ORG_ID, remoteId: null } as Partial<Project>)
+    : matches[0];
+  const workspace = await journal.create<Workspace>(models.workspace.type, { name, scope: 'collection', parentId: project._id });
+  journal.adopt(await models.environment.getOrCreateForParentId(workspace._id));
+  await models.cookieJar.getOrCreateForParentId(workspace._id);
+  await models.workspaceMeta.getOrCreateByParentId(workspace._id);
+  addResults({ id: workspace._id, name }, [{
+    text: '', label: `Criou a coleção ${name} no projeto ${project.name}${newProject ? ', também novo' : ''}`, icon: 'plus',
+  }], journal);
+  app.refresh();
+  return `criada a coleção ${aliases.of(workspace._id)} "${name}" no projeto ${aliases.of(project._id)} "${project.name}"`;
+}
+
+/** Fica fora do "Desfazer": é uma escolha da tela, e o usuário pode ter trocado de novo. */
+async function activateEnvironment(c: Collection, args: Record<string, any>, app: McpApp): Promise<string> {
+  const wanted = String(args.ambiente ?? '').trim();
+  const byId = c.environments.filter(e => e._id === aliases.id(wanted));
+  const found = byId.length ? byId : c.environments.filter(e => e.name.trim().toLowerCase() === wanted.toLowerCase());
+  if (found.length !== 1) {
+    throw new Error(`${found.length ? 'há mais de um ambiente com esse nome' : `não existe o ambiente "${wanted}"`}. Use o id: ${c.environments.map(e => `${aliases.of(e._id)} "${e.name}"`).join('; ')}`);
+  }
+  const meta = await models.workspaceMeta.getOrCreateByParentId(c.id);
+  await models.workspaceMeta.update(meta, { activeEnvironmentId: found[0]._id });
+  addResults(c, [{ text: '', label: `Ativou o ambiente ${found[0].name}`, icon: 'code' }], journalFor(c.id));
+  app.refresh();
+  return `ambiente ativo: "${found[0].name}"`;
 }
 
 async function findCollection(value: unknown): Promise<string> {
@@ -146,58 +200,4 @@ function view(c: Collection, args: Record<string, any>): string {
   }
   const page = Math.min(Math.max(1, Number(args.pagina) || 1), pages.length);
   return pages[page - 1] + (pages.length > 1 ? `\n(página ${page} de ${pages.length})` : '');
-}
-
-async function send(c: Collection, args: Record<string, any>, app: McpApp): Promise<string> {
-  const ids = Array.isArray(args.ids) ? args.ids : [];
-  if (!ids.length || ids.length > MAX_SEND) {
-    throw new Error(`"ids" precisa ter de 1 a ${MAX_SEND} rotas`);
-  }
-  const docs = ids.map(alias => {
-    const doc = c.items.get(aliases.id(String(alias)) || '');
-    if (!doc || !isHttp(doc)) {
-      throw new Error(`"${alias}" não é uma rota HTTP desta coleção`);
-    }
-    return { alias, doc: doc as Request };
-  });
-  const env = c.environments.find(e => e._id === c.activeEnvironmentId);
-  const title = `Enviar ${docs.length === 1 ? 'esta requisição' : `${docs.length} requisições`}? Ambiente: ${env?.name || 'base'}. As respostas vão para o Claude.`;
-  if (!(await app.confirm(title, docs.map(({ doc }) => `${doc.method} ${doc.name} — ${maskUrl(resolve(doc.url, c))}`), 'Enviar'))) {
-    return 'o usuário não deixou enviar; nada foi enviado';
-  }
-  const out: string[] = [];
-  const results: Result[] = [];
-  for (const { alias, doc } of docs) {
-    let status = '';
-    try {
-      const response = await app.send(c.id, doc._id);
-      status = response ? response.error ? `erro: ${response.error}` : `${response.statusCode} ${response.statusMessage}` : 'sem resposta';
-      out.push(`${alias} ${doc.method} ${doc.name}: ${maskText(status)}${response ? await describeResponse(response, app) : ''}`);
-    } catch (err) {
-      status = `erro: ${err instanceof Error ? err.message : err}`;
-      out.push(`${alias} ${doc.method} ${doc.name}: ${maskText(status)}`);
-    }
-    results.push({ text: '', label: `Enviou ${doc.name}: ${status}`, icon: 'paper-plane' });
-  }
-  addResults(c, results, journalFor(c.id));
-  app.refresh();
-  return out.join('\n\n');
-}
-
-/** Troca as variáveis simples pelo valor do ambiente ativo, para mostrar para onde a requisição vai. */
-function resolve(url: string, c: Collection): string {
-  const base = c.environments.find(e => e.parentId === c.id)?.data;
-  const active = c.environments.find(e => e._id === c.activeEnvironmentId)?.data;
-  const values: Record<string, unknown> = { ...base, ...active };
-  return url.replace(/\{\{\s*(?:_\.)?([\w-]+)\s*\}\}/g, (tag, name) => (['string', 'number'].includes(typeof values[name]) ? maskValue(name, values[name]) : tag));
-}
-
-async function describeResponse(response: SavedResponse, app: McpApp): Promise<string> {
-  const headers = (response.headers || []).map(h => `  ${h.name}: ${maskValue(h.name, h.value)}`).join('\n');
-  const textual = /json|text|xml|javascript|urlencoded|^$/i.test(response.contentType || '');
-  let body = textual ? maskBody(await app.readBody(response)) : `(conteúdo ${response.contentType}, ${response.bytesContent} bytes)`;
-  if (body.length > MAX_BODY) {
-    body = `${body.slice(0, MAX_BODY)}… (cortado; ${body.length} caracteres no total)`;
-  }
-  return ` em ${Math.round(response.elapsedTime || 0)} ms\ncabeçalhos:\n${headers}\ncorpo:\n${body}`;
 }

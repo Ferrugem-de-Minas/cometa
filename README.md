@@ -18,7 +18,7 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 | Server-Sent Events | Em Rust, com a lista de eventos em tempo real |
 | gRPC | Em Rust (tonic): unário, stream do servidor, stream do cliente, bidirecional, reflexão do servidor e Buf reflection |
 | Scripts | Pre-request e after-response (`insomnia.*`), testes e Collection Runner |
-| MCP | O Claude Code do terminal organiza coleções, cria rotas (inclusive de cURL), edita e envia requisições no app aberto, com "Desfazer" |
+| MCP | O Claude Code do terminal organiza coleções, cria rotas (inclusive de cURL), edita, testa, envia requisições e roda pastas no app aberto, com "Desfazer" |
 | Coleções, ambientes, design de API (OpenAPI), template tags | Como no Insomnia |
 | Importação/exportação | Insomnia, Postman (inclusive dump .zip), OpenAPI/Swagger, HAR, cURL, WSDL |
 | Mock servers | Servidor de mocks embutido em `http://127.0.0.1:4010` (compatível com o mockbin), com histórico de chamadas |
@@ -49,11 +49,15 @@ No AppImage, troque `cometa` pelo caminho do arquivo; o botão **Claude**, no to
 pronto. Depois é só pedir: "leia as rotas deste backend e crie no Cometa as que faltam".
 
 - Com o app fechado, as ferramentas avisam que é preciso abri-lo.
-- **Excluir** e **enviar requisições** esperam a confirmação na janela do Cometa.
+- Ele organiza, cria rotas (inclusive de vários cURLs de uma vez), coleções, ambientes e scripts,
+  troca o ambiente ativo, envia rotas, roda pastas inteiras e lê as respostas já guardadas.
+- **Excluir**, **salvar scripts**, **enviar requisições** e **rodar pastas** esperam a confirmação na
+  janela do Cometa. Ela mostra o endereço com as variáveis resolvidas; um script de antes do envio
+  ainda pode trocá-lo.
 - O botão **Claude** mostra o que foi feito, com **Desfazer** para o pedido inteiro. O histórico
   some ao fechar o app.
-- O Claude recebe nomes, URLs, variáveis e, quando pede, os detalhes das rotas e as respostas dos
-  envios. Tokens, senhas e cookies viram `‹oculto›` antes, pelo nome do campo ou pelo formato do
+- O Claude recebe nomes, URLs, variáveis e, quando pede, os detalhes das rotas e as respostas, as dos
+  envios e as guardadas. Tokens, senhas e cookies viram `‹oculto›` antes, pelo nome do campo ou pelo formato do
   valor; um segredo num campo de nome comum pode passar. O que você escrever no terminal,
   inclusive um cURL com token, ele vê.
 - A comunicação é por um soquete local (`$XDG_RUNTIME_DIR/cometa.sock`) que só o seu usuário

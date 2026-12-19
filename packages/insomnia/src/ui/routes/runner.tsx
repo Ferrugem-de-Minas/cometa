@@ -101,7 +101,7 @@ export const repositionInArray = (allItems: string[], itemsToMove: string[], tar
   return items;
 };
 
-interface RequestRow {
+export interface RequestRow {
   id: string;
   name: string;
   ancestorNames: string[];
@@ -865,11 +865,11 @@ function updateExecution(workspaceId: string, requestId: string) {
   runnerExecutions.set(workspaceId, requestId);
 }
 
-function getExecution(workspaceId: string) {
+export function getExecution(workspaceId: string) {
   return runnerExecutions.get(workspaceId);
 }
 
-function cancelExecution(workspaceId: string) {
+export function cancelExecution(workspaceId: string) {
   const activeRequestId = getExecution(workspaceId);
   if (activeRequestId) {
     cancelRequestById(activeRequestId);
@@ -1037,6 +1037,7 @@ export const runCollectionAction: ActionFunction = async ({ request, params }) =
             requestUrl: targetRequest.url,
             responseCode: resultCollector.statusCode,
             results: resultCollector.results,
+            error: String(e?.error?.message || e?.error || e?.message || e),
           };
 
           testResultsForOneIteration = [...testResultsForOneIteration, requestResults];

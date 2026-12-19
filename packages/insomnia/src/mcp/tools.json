@@ -1,7 +1,7 @@
 [
   {
     "name": "listar_colecoes",
-    "description": "Lista as coleções do Cometa, com o projeto e o número de rotas.",
+    "description": "Lista os projetos e as coleções do Cometa, com o número de rotas.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -9,6 +9,35 @@
     },
     "annotations": {
       "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "criar_colecao",
+    "description": "Cria uma coleção vazia, num projeto que existe ou num novo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "nome": {
+          "type": "string",
+          "description": "Nome da coleção"
+        },
+        "projeto": {
+          "type": "string",
+          "description": "Id (proj_…) ou nome do projeto. Dispensável se só houver um"
+        },
+        "projeto_novo": {
+          "type": "string",
+          "description": "Nome de um projeto a criar para ela"
+        }
+      },
+      "required": [
+        "nome"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
       "destructiveHint": false,
       "openWorldHint": false
     }
@@ -48,7 +77,7 @@
   },
   {
     "name": "ver_rota",
-    "description": "Mostra parâmetros, cabeçalhos, corpo e autenticação de até 30 rotas, com os segredos escondidos.",
+    "description": "Mostra parâmetros, cabeçalhos, corpo, autenticação e scripts de até 30 rotas, ou as variáveis e scripts de pastas, com os segredos escondidos.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -62,7 +91,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "Ids das rotas"
+          "description": "Ids das rotas ou pastas"
         }
       },
       "required": [
@@ -180,8 +209,8 @@
     }
   },
   {
-    "name": "criar_rota_de_curl",
-    "description": "Cria uma rota a partir de um comando cURL. Os outros campos trocam o que veio nele.",
+    "name": "criar_rotas_de_curl",
+    "description": "Cria rotas a partir de comandos cURL, um por item, até 50. Os outros campos trocam o que veio no comando.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -189,60 +218,73 @@
           "type": "string",
           "description": "Id (wrk_…) ou nome da coleção"
         },
-        "curl": {
-          "type": "string",
-          "description": "O comando cURL inteiro"
-        },
-        "nome": {
-          "type": "string",
-          "description": "Nome"
-        },
-        "pasta": {
-          "type": "string",
-          "description": "Id da pasta (fld_…), ou \"raiz\" para o topo da coleção"
-        },
-        "url": {
-          "type": "string",
-          "description": "Troca a URL, ex.: para usar {{ _.base_url }}"
-        },
-        "params": {
-          "type": "object",
-          "description": "Parâmetros da URL: {nome: valor}. null remove"
-        },
-        "cabecalhos": {
-          "type": "object",
-          "description": "Cabeçalhos: {nome: valor}. null remove"
-        },
-        "corpo": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "description": "null tira o corpo",
-          "properties": {
-            "tipo": {
-              "type": "string",
-              "description": "Tipo do conteúdo, ex.: application/json"
+        "itens": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "curl": {
+                "type": "string",
+                "description": "O comando cURL inteiro"
+              },
+              "nome": {
+                "type": "string",
+                "description": "Nome"
+              },
+              "pasta": {
+                "type": "string",
+                "description": "Id da pasta (fld_…), ou \"raiz\" para o topo da coleção"
+              },
+              "url": {
+                "type": "string",
+                "description": "Troca a URL, ex.: para usar {{ _.base_url }}"
+              },
+              "params": {
+                "type": "object",
+                "description": "Parâmetros da URL: {nome: valor}. null remove"
+              },
+              "cabecalhos": {
+                "type": "object",
+                "description": "Cabeçalhos: {nome: valor}. null remove"
+              },
+              "corpo": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "null tira o corpo",
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "description": "Tipo do conteúdo, ex.: application/json"
+                  },
+                  "texto": {
+                    "type": "string",
+                    "description": "O corpo; em formulários, a=1&b=2"
+                  }
+                }
+              },
+              "bearer": {
+                "type": "string",
+                "description": "Token Bearer, ou um template como {{ _.token }}"
+              },
+              "descricao": {
+                "type": "string",
+                "description": "Descrição"
+              }
             },
-            "texto": {
-              "type": "string",
-              "description": "O corpo; em formulários, a=1&b=2"
-            }
+            "required": [
+              "curl",
+              "nome"
+            ]
           }
-        },
-        "bearer": {
-          "type": "string",
-          "description": "Token Bearer, ou um template como {{ _.token }}"
-        },
-        "descricao": {
-          "type": "string",
-          "description": "Descrição"
         }
       },
       "required": [
         "colecao",
-        "curl",
-        "nome"
+        "itens"
       ]
     },
     "annotations": {
@@ -319,6 +361,58 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "definir_scripts",
+    "description": "Define os scripts de rotas HTTP ou pastas; o da pasta vale para todas as rotas dentro. Troca o script inteiro: para alterar um, leia antes com ver_rota. É JavaScript com a API insomnia.*, parecida com a pm.* do Postman: insomnia.response.json(), insomnia.response.code, insomnia.environment.set('nome', valor), insomnia.test('nome', () => insomnia.expect(x).to.eql(y)). O usuário confirma na janela do Cometa.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "colecao": {
+          "type": "string",
+          "description": "Id (wrk_…) ou nome da coleção"
+        },
+        "itens": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Id da rota ou pasta"
+              },
+              "antes_do_envio": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Script de antes do envio. null tira"
+              },
+              "depois_da_resposta": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Script de depois da resposta, onde ficam os testes. null tira"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      },
+      "required": [
+        "colecao",
+        "itens"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
       "openWorldHint": false
     }
   },
@@ -560,8 +654,34 @@
     }
   },
   {
+    "name": "ativar_ambiente",
+    "description": "Troca o ambiente ativo da coleção, usado nos próximos envios. O desfazer não volta esta troca.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "colecao": {
+          "type": "string",
+          "description": "Id (wrk_…) ou nome da coleção"
+        },
+        "ambiente": {
+          "type": "string",
+          "description": "Id (env_…) ou nome do ambiente"
+        }
+      },
+      "required": [
+        "colecao",
+        "ambiente"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "enviar_requisicao",
-    "description": "Envia até 10 rotas, em ordem, com o ambiente ativo, e devolve as respostas. O usuário confirma na janela do Cometa.",
+    "description": "Envia até 10 rotas, em ordem, com o ambiente ativo (troque antes com ativar_ambiente), e devolve as respostas. O usuário confirma na janela do Cometa.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -587,6 +707,80 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "openWorldHint": true
+    }
+  },
+  {
+    "name": "rodar_pasta",
+    "description": "Envia em ordem todas as rotas HTTP de uma pasta, com o Collection Runner, e diz o que passou e o que falhou, com os testes. Não traz os corpos; para isso, use ver_respostas. O usuário confirma na janela do Cometa.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "colecao": {
+          "type": "string",
+          "description": "Id (wrk_…) ou nome da coleção"
+        },
+        "pasta": {
+          "type": "string",
+          "description": "Id da pasta (fld_…), ou \"raiz\" para a coleção inteira"
+        },
+        "repeticoes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "parar_no_erro": {
+          "type": "boolean",
+          "description": "Para no primeiro envio que falhar"
+        },
+        "espera_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Espera antes de cada envio"
+        }
+      },
+      "required": [
+        "colecao",
+        "pasta"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ver_respostas",
+    "description": "Mostra as respostas que uma rota já recebeu, sem enviar de novo: a lista e os detalhes da mais recente, ou só os detalhes das pedidas.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "colecao": {
+          "type": "string",
+          "description": "Id (wrk_…) ou nome da coleção"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id da rota"
+        },
+        "respostas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "description": "Ids (res_…) que vieram na lista"
+        }
+      },
+      "required": [
+        "colecao",
+        "id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
     }
   },
   {
