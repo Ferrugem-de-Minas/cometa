@@ -1115,6 +1115,19 @@ button {
   margin: 0;
   white-space: nowrap;
 }
+/* Cometa: no Linux o WebKit pinta o campo com o visual claro do sistema, por cima do tema.
+   A seta é desenhada aqui porque some junto com esse visual. */
+select:not([multiple]) {
+  -webkit-appearance: none;
+  appearance: none;
+  color: var(--color-font);
+  padding-right: 1.75rem !important;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(-45deg, transparent 50%, currentColor 50%) !important;
+  background-position: right 0.95rem center, right 0.65rem center !important;
+  background-size: 0.3rem 0.3rem !important;
+  background-repeat: no-repeat !important;
+}
 option {
   background-color: var(--color-bg);
   color: var(--color-font);
