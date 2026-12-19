@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # A interface herdada do Insomnia passa dos 2 GB padrão do Node ao compilar.
+  NODE_OPTIONS: --max-old-space-size=6144
+
 # Um push mais novo cancela o anterior, que já nasceria desatualizado.
 concurrency:
   group: ci-${{ github.ref }}
