@@ -14,6 +14,7 @@ mod http;
 mod oauth;
 mod sse;
 mod ws;
+mod updater;
 
 use serde_json::json;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
@@ -69,6 +70,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .register_uri_scheme_protocol("cfs", |_ctx, request| fs::handle_sync(request))
@@ -117,8 +119,14 @@ pub fn run() {
                 .disable_drag_drop_handler()
                 .build()?;
             let _ = handle.get_webview_window("main").map(|w| w.set_focus());
+            updater::start(&handle);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("erro ao iniciar o Cometa");
+        .build(tauri::generate_context!())
+        .expect("erro ao iniciar o Cometa")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                updater::install_on_exit(app);
+            }
+        });
 }

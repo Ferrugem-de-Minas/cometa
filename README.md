@@ -27,7 +27,7 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 
 ### Diferenças em relação ao Insomnia
 
-- Sem conta e sem nuvem: não há login, Cloud Sync, colaboração, IA nem atualizações automáticas.
+- Sem conta e sem nuvem: não há login, Cloud Sync, colaboração nem IA.
   A organização "Pessoal" e o selo "Local" substituem a conta.
 - Mocks "na nuvem" rodam no servidor embutido no próprio Cometa.
 - Git Sync usa a aba **Git** (URL do repositório, usuário e token de acesso). Os botões de login com
@@ -50,8 +50,18 @@ npm run dev          # abre o Cometa em modo de desenvolvimento
 npm run build        # gera os instaladores em src-tauri/target/release/bundle/
 ```
 
-Também dá para gerar os instaladores de Windows, macOS e Linux pelo GitHub Actions:
-o workflow `.github/workflows/build.yml` roda a cada tag `v*` ou manualmente.
+### Versões e atualização automática
+
+Cada push na `main` roda o workflow `.github/workflows/ci.yml`, que testa, compila, assina e
+publica uma versão nova para Linux (`.AppImage` e `.deb`) em
+[Releases](https://github.com/Ferrugem-de-Minas/cometa/releases). Mudanças só em documentação não
+geram versão.
+
+O app instalado procura versão nova ao abrir e a cada 5 minutos, baixa em segundo plano e pergunta
+antes de reiniciar. Prefira o **AppImage**: ele se atualiza sem pedir senha. O `.deb` pede a senha
+do computador a cada atualização.
+
+O número da versão é o `<maior>.<menor>` do `tauri.conf.json` mais o número da execução do workflow.
 
 Os dados ficam na pasta do app (`%APPDATA%\app.cometa.desktop` no Windows,
 `~/Library/Application Support/app.cometa.desktop` no macOS, `~/.local/share/app.cometa.desktop`
