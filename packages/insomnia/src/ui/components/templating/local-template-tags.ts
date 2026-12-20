@@ -1,3 +1,4 @@
+import { tr } from '../../../common/i18n';
 import crypto from 'crypto';
 import { format } from 'date-fns';
 import fs from 'fs';
@@ -604,7 +605,7 @@ const localTemplatePlugins: { templateTag: PluginTemplateTag }[] = [
 
         const request = await context.util.models.request.getById(id);
         if (!request) {
-          throw new Error('Este campo usa a resposta de uma rota que não existe mais. Edite a tag e escolha outra.');
+          throw new Error(tr('Este campo usa a resposta de uma rota que não existe mais. Edite a tag e escolha outra.', 'This field uses the response of a request that no longer exists. Edit the tag and choose another one.'));
         }
 
         let shouldResend = false;
@@ -662,17 +663,17 @@ const localTemplatePlugins: { templateTag: PluginTemplateTag }[] = [
 
         if (!response) {
           console.log('[response tag] No response found');
-          throw new Error(`Este campo usa a resposta da rota "${request.name}", que ainda não tem nenhuma. Envie essa rota primeiro ou, ao editar a tag, escolha "No History" em "Trigger Behavior" para ela ser enviada sozinha.`);
+          throw new Error(tr(`Este campo usa a resposta da rota "${request.name}", que ainda não tem nenhuma. Envie essa rota primeiro ou, ao editar a tag, escolha "No History" em "Trigger Behavior" para ela ser enviada sozinha.`, `This field uses the response of the request "${request.name}", which doesn't have any yet. Send that request first or, when editing the tag, choose "No History" in "Trigger Behavior" to have it sent automatically.`));
         }
 
         if (response.error) {
           console.log('[response tag] Response error ' + response.error);
-          throw new Error(`Este campo usa a resposta da rota "${request.name}", e o último envio dela falhou: ${response.error}`);
+          throw new Error(tr(`Este campo usa a resposta da rota "${request.name}", e o último envio dela falhou: ${response.error}`, `This field uses the response of the request "${request.name}", and its last send failed: ${response.error}`));
         }
 
         if (!response.statusCode) {
           console.log('[response tag] Invalid status code ' + response.statusCode);
-          throw new Error(`Este campo usa a resposta da rota "${request.name}", e o último envio dela não teve resposta.`);
+          throw new Error(tr(`Este campo usa a resposta da rota "${request.name}", e o último envio dela não teve resposta.`, `This field uses the response of the request "${request.name}", and its last send got no response.`));
         }
 
         if ((field !== 'raw' && field !== 'url') && !filter) {
@@ -736,7 +737,7 @@ const localTemplatePlugins: { templateTag: PluginTemplateTag }[] = [
             }
 
             if (results.length === 0) {
-              throw new Error(`Este campo usa "${sanitizedFilter}" da resposta da rota "${request.name}", mas a última resposta dela não tem isso. Envie essa rota de novo e confira o que voltou.`);
+              throw new Error(tr(`Este campo usa "${sanitizedFilter}" da resposta da rota "${request.name}", mas a última resposta dela não tem isso. Envie essa rota de novo e confira o que voltou.`, `This field uses "${sanitizedFilter}" from the response of the request "${request.name}", but its last response doesn't have it. Send that request again and check what came back.`));
             }
 
             if (results.length > 1) {

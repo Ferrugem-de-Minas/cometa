@@ -1,7 +1,7 @@
 [
   {
-    "name": "listar_colecoes",
-    "description": "Lista os projetos e as coleções do Cometa, com o número de rotas.",
+    "name": "list_collections",
+    "description": "Lists Cometa's projects and collections, with the number of requests.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -14,26 +14,26 @@
     }
   },
   {
-    "name": "criar_colecao",
-    "description": "Cria uma coleção vazia, num projeto que existe ou num novo.",
+    "name": "create_collection",
+    "description": "Creates an empty collection, in an existing project or a new one.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "nome": {
+        "name": {
           "type": "string",
-          "description": "Nome da coleção"
+          "description": "Collection name"
         },
-        "projeto": {
+        "project": {
           "type": "string",
-          "description": "Id (proj_…) ou nome do projeto. Dispensável se só houver um"
+          "description": "Project id (proj_…) or name. Not needed if there is only one"
         },
-        "projeto_novo": {
+        "new_project": {
           "type": "string",
-          "description": "Nome de um projeto a criar para ela"
+          "description": "Name of a project to create for it"
         }
       },
       "required": [
-        "nome"
+        "name"
       ]
     },
     "annotations": {
@@ -43,30 +43,30 @@
     }
   },
   {
-    "name": "ver_colecao",
-    "description": "Mostra pastas, rotas e ambientes de uma coleção, com os ids. Em coleção grande, filtre por pasta ou busca.",
+    "name": "view_collection",
+    "description": "Shows a collection's folders, requests and environments, with their ids. In a large collection, filter by folder or search.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "pasta": {
+        "folder": {
           "type": "string",
-          "description": "Só esta pasta (fld_…)"
+          "description": "Only this folder (fld_…)"
         },
-        "busca": {
+        "search": {
           "type": "string",
-          "description": "Só rotas com este texto no nome, na URL ou no método"
+          "description": "Only requests with this text in the name, URL or method"
         },
-        "pagina": {
+        "page": {
           "type": "integer",
           "minimum": 1
         }
       },
       "required": [
-        "colecao"
+        "collection"
       ]
     },
     "annotations": {
@@ -76,14 +76,14 @@
     }
   },
   {
-    "name": "ver_rota",
-    "description": "Mostra parâmetros, cabeçalhos, corpo, autenticação e scripts de até 30 rotas, ou as variáveis e scripts de pastas, com os segredos escondidos.",
+    "name": "view_requests",
+    "description": "Shows the parameters, headers, body, authentication and scripts of up to 30 requests, or the variables and scripts of folders, with secrets hidden.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "ids": {
           "type": "array",
@@ -91,11 +91,11 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "Ids das rotas ou pastas"
+          "description": "Ids of the requests or folders"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "ids"
       ]
     },
@@ -106,27 +106,27 @@
     }
   },
   {
-    "name": "criar_pasta",
-    "description": "Cria uma pasta.",
+    "name": "create_folder",
+    "description": "Creates a folder.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "nome": {
+        "name": {
           "type": "string",
-          "description": "Nome"
+          "description": "Name"
         },
-        "pasta": {
+        "folder": {
           "type": "string",
-          "description": "Id da pasta (fld_…), ou \"raiz\" para o topo da coleção"
+          "description": "Folder id (fld_…), or \"root\" for the top of the collection"
         }
       },
       "required": [
-        "colecao",
-        "nome"
+        "collection",
+        "name"
       ]
     },
     "annotations": {
@@ -136,69 +136,69 @@
     }
   },
   {
-    "name": "criar_rota",
-    "description": "Cria uma rota HTTP.",
+    "name": "create_request",
+    "description": "Creates an HTTP request.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "nome": {
+        "name": {
           "type": "string",
-          "description": "Nome"
+          "description": "Name"
         },
-        "metodo": {
+        "method": {
           "type": "string",
           "description": "GET, POST…"
         },
         "url": {
           "type": "string",
-          "description": "URL, aceita {{ _.variavel }}"
+          "description": "URL, accepts {{ _.variable }}"
         },
-        "pasta": {
+        "folder": {
           "type": "string",
-          "description": "Id da pasta (fld_…), ou \"raiz\" para o topo da coleção"
+          "description": "Folder id (fld_…), or \"root\" for the top of the collection"
         },
         "params": {
           "type": "object",
-          "description": "Parâmetros da URL: {nome: valor}. null remove"
+          "description": "URL parameters: {name: value}. null removes one"
         },
-        "cabecalhos": {
+        "headers": {
           "type": "object",
-          "description": "Cabeçalhos: {nome: valor}. null remove"
+          "description": "Headers: {name: value}. null removes one"
         },
-        "corpo": {
+        "body": {
           "type": [
             "object",
             "null"
           ],
-          "description": "null tira o corpo",
+          "description": "null removes the body",
           "properties": {
-            "tipo": {
+            "type": {
               "type": "string",
-              "description": "Tipo do conteúdo, ex.: application/json"
+              "description": "Content type, e.g. application/json"
             },
-            "texto": {
+            "text": {
               "type": "string",
-              "description": "O corpo; em formulários, a=1&b=2"
+              "description": "The body; for forms, a=1&b=2"
             }
           }
         },
         "bearer": {
           "type": "string",
-          "description": "Token Bearer, ou um template como {{ _.token }}"
+          "description": "Bearer token, or a template such as {{ _.token }}"
         },
-        "descricao": {
+        "description": {
           "type": "string",
-          "description": "Descrição"
+          "description": "Description"
         }
       },
       "required": [
-        "colecao",
-        "nome",
-        "metodo",
+        "collection",
+        "name",
+        "method",
         "url"
       ]
     },
@@ -209,16 +209,16 @@
     }
   },
   {
-    "name": "criar_rotas_de_curl",
-    "description": "Cria rotas a partir de comandos cURL, um por item, até 50. Os outros campos trocam o que veio no comando.",
+    "name": "create_requests_from_curl",
+    "description": "Creates requests from cURL commands, one per item, up to 50. The other fields replace what came in the command.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "itens": {
+        "items": {
           "type": "array",
           "minItems": 1,
           "maxItems": 50,
@@ -227,64 +227,64 @@
             "properties": {
               "curl": {
                 "type": "string",
-                "description": "O comando cURL inteiro"
+                "description": "The whole cURL command"
               },
-              "nome": {
+              "name": {
                 "type": "string",
-                "description": "Nome"
+                "description": "Name"
               },
-              "pasta": {
+              "folder": {
                 "type": "string",
-                "description": "Id da pasta (fld_…), ou \"raiz\" para o topo da coleção"
+                "description": "Folder id (fld_…), or \"root\" for the top of the collection"
               },
               "url": {
                 "type": "string",
-                "description": "Troca a URL, ex.: para usar {{ _.base_url }}"
+                "description": "Replaces the URL, e.g. to use {{ _.base_url }}"
               },
               "params": {
                 "type": "object",
-                "description": "Parâmetros da URL: {nome: valor}. null remove"
+                "description": "URL parameters: {name: value}. null removes one"
               },
-              "cabecalhos": {
+              "headers": {
                 "type": "object",
-                "description": "Cabeçalhos: {nome: valor}. null remove"
+                "description": "Headers: {name: value}. null removes one"
               },
-              "corpo": {
+              "body": {
                 "type": [
                   "object",
                   "null"
                 ],
-                "description": "null tira o corpo",
+                "description": "null removes the body",
                 "properties": {
-                  "tipo": {
+                  "type": {
                     "type": "string",
-                    "description": "Tipo do conteúdo, ex.: application/json"
+                    "description": "Content type, e.g. application/json"
                   },
-                  "texto": {
+                  "text": {
                     "type": "string",
-                    "description": "O corpo; em formulários, a=1&b=2"
+                    "description": "The body; for forms, a=1&b=2"
                   }
                 }
               },
               "bearer": {
                 "type": "string",
-                "description": "Token Bearer, ou um template como {{ _.token }}"
+                "description": "Bearer token, or a template such as {{ _.token }}"
               },
-              "descricao": {
+              "description": {
                 "type": "string",
-                "description": "Descrição"
+                "description": "Description"
               }
             },
             "required": [
               "curl",
-              "nome"
+              "name"
             ]
           }
         }
       },
       "required": [
-        "colecao",
-        "itens"
+        "collection",
+        "items"
       ]
     },
     "annotations": {
@@ -294,24 +294,24 @@
     }
   },
   {
-    "name": "editar_rota",
-    "description": "Altera uma rota HTTP. Só os campos citados mudam.",
+    "name": "edit_request",
+    "description": "Edits an HTTP request. Only the given fields change.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "id": {
           "type": "string",
-          "description": "Id da rota"
+          "description": "Request id"
         },
-        "nome": {
+        "name": {
           "type": "string",
-          "description": "Nome"
+          "description": "Name"
         },
-        "metodo": {
+        "method": {
           "type": "string",
           "description": "GET, POST…"
         },
@@ -321,40 +321,40 @@
         },
         "params": {
           "type": "object",
-          "description": "Parâmetros da URL: {nome: valor}. null remove"
+          "description": "URL parameters: {name: value}. null removes one"
         },
-        "cabecalhos": {
+        "headers": {
           "type": "object",
-          "description": "Cabeçalhos: {nome: valor}. null remove"
+          "description": "Headers: {name: value}. null removes one"
         },
-        "corpo": {
+        "body": {
           "type": [
             "object",
             "null"
           ],
-          "description": "null tira o corpo",
+          "description": "null removes the body",
           "properties": {
-            "tipo": {
+            "type": {
               "type": "string",
-              "description": "Tipo do conteúdo, ex.: application/json"
+              "description": "Content type, e.g. application/json"
             },
-            "texto": {
+            "text": {
               "type": "string",
-              "description": "O corpo; em formulários, a=1&b=2"
+              "description": "The body; for forms, a=1&b=2"
             }
           }
         },
         "bearer": {
           "type": "string",
-          "description": "Token Bearer, ou um template como {{ _.token }}"
+          "description": "Bearer token, or a template such as {{ _.token }}"
         },
-        "descricao": {
+        "description": {
           "type": "string",
-          "description": "Descrição"
+          "description": "Description"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "id"
       ]
     },
@@ -365,16 +365,16 @@
     }
   },
   {
-    "name": "definir_scripts",
-    "description": "Define os scripts de rotas HTTP ou pastas; o da pasta vale para todas as rotas dentro. Troca o script inteiro: para alterar um, leia antes com ver_rota. É JavaScript com a API insomnia.*, parecida com a pm.* do Postman: insomnia.response.json(), insomnia.response.code, insomnia.environment.set('nome', valor), insomnia.test('nome', () => insomnia.expect(x).to.eql(y)). O usuário confirma na janela do Cometa.",
+    "name": "set_scripts",
+    "description": "Sets the scripts of HTTP requests or folders; a folder's script applies to every request inside it. Replaces the whole script: to change one, read it first with view_requests. It is JavaScript with the insomnia.* API, similar to Postman's pm.*: insomnia.response.json(), insomnia.response.code, insomnia.environment.set('name', value), insomnia.test('name', () => insomnia.expect(x).to.eql(y)). The user confirms in the Cometa window.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "itens": {
+        "items": {
           "type": "array",
           "minItems": 1,
           "items": {
@@ -382,21 +382,21 @@
             "properties": {
               "id": {
                 "type": "string",
-                "description": "Id da rota ou pasta"
+                "description": "Request or folder id"
               },
-              "antes_do_envio": {
+              "before_request": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "Script de antes do envio. null tira"
+                "description": "Script that runs before sending. null removes it"
               },
-              "depois_da_resposta": {
+              "after_response": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "Script de depois da resposta, onde ficam os testes. null tira"
+                "description": "Script that runs after the response, where tests go. null removes it"
               }
             },
             "required": [
@@ -406,8 +406,8 @@
         }
       },
       "required": [
-        "colecao",
-        "itens"
+        "collection",
+        "items"
       ]
     },
     "annotations": {
@@ -417,16 +417,16 @@
     }
   },
   {
-    "name": "renomear",
-    "description": "Renomeia rotas e pastas.",
+    "name": "rename",
+    "description": "Renames requests and folders.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "itens": {
+        "items": {
           "type": "array",
           "minItems": 1,
           "items": {
@@ -436,21 +436,21 @@
                 "type": "string",
                 "description": "Id"
               },
-              "nome": {
+              "name": {
                 "type": "string",
-                "description": "Nome novo"
+                "description": "New name"
               }
             },
             "required": [
               "id",
-              "nome"
+              "name"
             ]
           }
         }
       },
       "required": [
-        "colecao",
-        "itens"
+        "collection",
+        "items"
       ]
     },
     "annotations": {
@@ -460,14 +460,14 @@
     }
   },
   {
-    "name": "mover",
-    "description": "Move rotas e pastas para uma pasta.",
+    "name": "move",
+    "description": "Moves requests and folders into a folder.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "ids": {
           "type": "array",
@@ -475,17 +475,17 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "O que mover"
+          "description": "What to move"
         },
-        "pasta": {
+        "folder": {
           "type": "string",
-          "description": "Id da pasta (fld_…), ou \"raiz\" para o topo da coleção"
+          "description": "Folder id (fld_…), or \"root\" for the top of the collection"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "ids",
-        "pasta"
+        "folder"
       ]
     },
     "annotations": {
@@ -495,14 +495,14 @@
     }
   },
   {
-    "name": "ordenar",
-    "description": "Põe nessa ordem itens que já estão na mesma pasta.",
+    "name": "reorder",
+    "description": "Puts items that are already in the same folder in this order.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "ids": {
           "type": "array",
@@ -510,11 +510,11 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "Na ordem desejada"
+          "description": "In the desired order"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "ids"
       ]
     },
@@ -525,30 +525,30 @@
     }
   },
   {
-    "name": "duplicar",
-    "description": "Copia uma rota ou pasta.",
+    "name": "duplicate",
+    "description": "Copies a request or folder.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "id": {
           "type": "string",
           "description": "Id"
         },
-        "nome": {
+        "name": {
           "type": "string",
-          "description": "Nome da cópia"
+          "description": "Name of the copy"
         },
-        "pasta": {
+        "folder": {
           "type": "string",
-          "description": "Id da pasta (fld_…), ou \"raiz\" para o topo da coleção"
+          "description": "Folder id (fld_…), or \"root\" for the top of the collection"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "id"
       ]
     },
@@ -559,14 +559,14 @@
     }
   },
   {
-    "name": "excluir",
-    "description": "Exclui rotas e pastas. O usuário confirma na janela do Cometa.",
+    "name": "delete",
+    "description": "Deletes requests and folders. The user confirms in the Cometa window.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "ids": {
           "type": "array",
@@ -574,11 +574,11 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "O que excluir"
+          "description": "What to delete"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "ids"
       ]
     },
@@ -589,27 +589,27 @@
     }
   },
   {
-    "name": "criar_ambiente",
-    "description": "Cria um ambiente com variáveis.",
+    "name": "create_environment",
+    "description": "Creates an environment with variables.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "nome": {
+        "name": {
           "type": "string",
-          "description": "Nome"
+          "description": "Name"
         },
-        "variaveis": {
+        "variables": {
           "type": "object",
-          "description": "{nome: valor}"
+          "description": "{name: value}"
         }
       },
       "required": [
-        "colecao",
-        "nome"
+        "collection",
+        "name"
       ]
     },
     "annotations": {
@@ -619,32 +619,32 @@
     }
   },
   {
-    "name": "definir_variavel",
-    "description": "Cria ou troca uma variável de um ambiente.",
+    "name": "set_variable",
+    "description": "Creates or replaces a variable in an environment.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "ambiente": {
+        "environment": {
           "type": "string",
-          "description": "Id do ambiente (env_…)"
+          "description": "Environment id (env_…)"
         },
-        "nome": {
+        "name": {
           "type": "string",
-          "description": "Nome"
+          "description": "Name"
         },
-        "valor": {
-          "description": "Valor"
+        "value": {
+          "description": "Value"
         }
       },
       "required": [
-        "colecao",
-        "ambiente",
-        "nome",
-        "valor"
+        "collection",
+        "environment",
+        "name",
+        "value"
       ]
     },
     "annotations": {
@@ -654,23 +654,23 @@
     }
   },
   {
-    "name": "ativar_ambiente",
-    "description": "Troca o ambiente ativo da coleção, usado nos próximos envios. O desfazer não volta esta troca.",
+    "name": "activate_environment",
+    "description": "Switches the collection's active environment, used by the next sends. undo does not revert this switch.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "ambiente": {
+        "environment": {
           "type": "string",
-          "description": "Id (env_…) ou nome do ambiente"
+          "description": "Environment id (env_…) or name"
         }
       },
       "required": [
-        "colecao",
-        "ambiente"
+        "collection",
+        "environment"
       ]
     },
     "annotations": {
@@ -680,14 +680,14 @@
     }
   },
   {
-    "name": "enviar_requisicao",
-    "description": "Envia até 10 rotas, em ordem, com o ambiente ativo (troque antes com ativar_ambiente), e devolve as respostas. O usuário confirma na janela do Cometa.",
+    "name": "send_requests",
+    "description": "Sends up to 10 requests, in order, with the active environment (switch it first with activate_environment), and returns the responses. The user confirms in the Cometa window.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "ids": {
           "type": "array",
@@ -695,11 +695,11 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "Rotas HTTP a enviar"
+          "description": "HTTP requests to send"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "ids"
       ]
     },
@@ -710,37 +710,37 @@
     }
   },
   {
-    "name": "rodar_pasta",
-    "description": "Envia em ordem todas as rotas HTTP de uma pasta, com o Collection Runner, e diz o que passou e o que falhou, com os testes. Não traz os corpos; para isso, use ver_respostas. O usuário confirma na janela do Cometa.",
+    "name": "run_folder",
+    "description": "Sends every HTTP request in a folder, in order, with the Collection Runner, and says what passed and what failed, with the tests. Does not return the bodies; for that, use view_responses. The user confirms in the Cometa window.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
-        "pasta": {
+        "folder": {
           "type": "string",
-          "description": "Id da pasta (fld_…), ou \"raiz\" para a coleção inteira"
+          "description": "Folder id (fld_…), or \"root\" for the whole collection"
         },
-        "repeticoes": {
+        "iterations": {
           "type": "integer",
           "minimum": 1
         },
-        "parar_no_erro": {
+        "stop_on_error": {
           "type": "boolean",
-          "description": "Para no primeiro envio que falhar"
+          "description": "Stop at the first request that fails"
         },
-        "espera_ms": {
+        "delay_ms": {
           "type": "integer",
           "minimum": 0,
           "maximum": 10000,
-          "description": "Espera antes de cada envio"
+          "description": "Wait before each request"
         }
       },
       "required": [
-        "colecao",
-        "pasta"
+        "collection",
+        "folder"
       ]
     },
     "annotations": {
@@ -750,30 +750,30 @@
     }
   },
   {
-    "name": "ver_respostas",
-    "description": "Mostra as respostas que uma rota já recebeu, sem enviar de novo: a lista e os detalhes da mais recente, ou só os detalhes das pedidas.",
+    "name": "view_responses",
+    "description": "Shows the responses a request has already received, without sending it again: the list and the details of the latest one, or only the details of the ones asked for.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "id": {
           "type": "string",
-          "description": "Id da rota"
+          "description": "Request id"
         },
-        "respostas": {
+        "responses": {
           "type": "array",
           "items": {
             "type": "string"
           },
           "maxItems": 3,
-          "description": "Ids (res_…) que vieram na lista"
+          "description": "Ids (res_…) from the list"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "id"
       ]
     },
@@ -784,22 +784,22 @@
     }
   },
   {
-    "name": "abrir_rota",
-    "description": "Abre uma rota na tela do Cometa.",
+    "name": "open_request",
+    "description": "Opens a request in the Cometa window.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         },
         "id": {
           "type": "string",
-          "description": "Id da rota"
+          "description": "Request id"
         }
       },
       "required": [
-        "colecao",
+        "collection",
         "id"
       ]
     },
@@ -810,18 +810,18 @@
     }
   },
   {
-    "name": "desfazer",
-    "description": "Desfaz o último pedido feito pelo terminal nesta coleção: todas as mudanças seguidas, com menos de um minuto entre elas.",
+    "name": "undo",
+    "description": "Undoes the last thing asked from the terminal in this collection: all consecutive changes with less than a minute between them.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "colecao": {
+        "collection": {
           "type": "string",
-          "description": "Id (wrk_…) ou nome da coleção"
+          "description": "Collection id (wrk_…) or name"
         }
       },
       "required": [
-        "colecao"
+        "collection"
       ]
     },
     "annotations": {

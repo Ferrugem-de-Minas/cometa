@@ -1,4 +1,5 @@
 /** Atende os pedidos que chegam pelo MCP (ver src-tauri/src/mcp.rs). */
+import { tr } from '../common/i18n';
 import { database as db } from '../common/database';
 import * as models from '../models';
 import type { Project } from '../models/project';
@@ -13,7 +14,7 @@ import { runTool, TOOL_NAMES } from './tools';
 
 /** Abaixo do limite de resposta do Claude Code (25 mil tokens). */
 const PAGE = 40_000;
-const READ_ONLY = ['ver_rota', 'abrir_rota'];
+const READ_ONLY = ['view_requests', 'open_request'];
 
 const aliases = new Aliases();
 
@@ -36,37 +37,37 @@ export const undoFromScreen = (entry: Entry) => enqueue(async () => {
 });
 
 async function dispatch(tool: string, args: Record<string, any>, app: McpApp): Promise<string> {
-  if (tool === 'listar_colecoes') {
+  if (tool === 'list_collections') {
     return listCollections();
   }
-  if (tool === 'criar_colecao') {
+  if (tool === 'create_collection') {
     return createCollection(args, app);
   }
-  const c = await loadCollection(await findCollection(args.colecao));
+  const c = await loadCollection(await findCollection(args.collection));
   aliases.add(c);
   switch (tool) {
-    case 'ver_colecao':
+    case 'view_collection':
       return view(c, args);
-    case 'enviar_requisicao':
+    case 'send_requests':
       return send(c, args, aliases, app);
-    case 'rodar_pasta':
+    case 'run_folder':
       return runFolder(c, args, aliases, app);
-    case 'ver_respostas':
+    case 'view_responses':
       return pastResponses(c, args, aliases, app);
-    case 'ativar_ambiente':
+    case 'activate_environment':
       return activateEnvironment(c, args, app);
-    case 'desfazer': {
+    case 'undo': {
       const last = undoable(c.id);
       if (!last) {
-        throw new Error('não há mudança do terminal para desfazer nesta coleção');
+        throw new Error('there is no change from the terminal to undo in this collection');
       }
       const kept = await undo(last);
       app.refresh();
-      return `desfeito${kept ? `; ${kept} item(ns) ficaram como estão, porque mudaram depois` : ''}`;
+      return `undone${kept ? `; ${kept} item(s) were left as they are, because they changed afterwards` : ''}`;
     }
     default:
       if (!TOOL_NAMES.includes(tool)) {
-        throw new Error(`ferramenta desconhecida: ${tool}`);
+        throw new Error(`unknown tool: ${tool}`);
       }
   }
   const journal = journalFor(c.id);
@@ -105,37 +106,37 @@ async function collections() {
 async function listCollections() {
   const lines = await Promise.all((await collections()).map(async w => {
     const routes = [...(await loadCollection(w.id)).items.values()].filter(d => !isFolder(d)).length;
-    return `${w.alias} "${w.name}" — projeto ${w.project}, ${routes} rota(s)`;
+    return `${w.alias} "${w.name}" — project ${w.project}, ${routes} request(s)`;
   }));
   const names = (await projects()).map(p => `${aliases.of(p._id)} "${p.name}"`).join('; ');
-  return `${lines.join('\n') || 'Não há coleções.'}\n\nProjetos: ${names || 'nenhum'}`;
+  return `${lines.join('\n') || 'There are no collections.'}\n\nProjects: ${names || 'none'}`;
 }
 
 const projects = async () => (await db.all<Project>(models.project.type)).filter(p => !models.project.isScratchpadProject(p));
 
 async function createCollection(args: Record<string, any>, app: McpApp): Promise<string> {
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-  const name = text(args.nome);
-  const newProject = text(args.projeto_novo);
+  const name = text(args.name);
+  const newProject = text(args.new_project);
   if (!name) {
-    throw new Error('falta "nome"');
+    throw new Error('missing "name"');
   }
-  if (newProject && args.projeto) {
-    throw new Error('use "projeto" ou "projeto_novo", não os dois');
+  if (newProject && args.project) {
+    throw new Error('use "project" or "new_project", not both');
   }
   const all = await projects();
   const list = all.map(p => `${aliases.of(p._id)} "${p.name}"`).join('; ');
-  const wanted = text(args.projeto).toLowerCase();
+  const wanted = text(args.project).toLowerCase();
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const matches = wanted ? all.filter(p => aliases.of(p._id) === wanted || p._id === wanted || same(p.name, wanted)) : all;
   if (newProject && all.some(p => same(p.name, newProject))) {
-    throw new Error(`já existe o projeto "${newProject}"; passe em "projeto"`);
+    throw new Error(`the project "${newProject}" already exists; pass it in "project"`);
   }
   if (!newProject && matches.length !== 1) {
-    throw new Error(`diga em qual projeto criar: ${list || 'não há projetos, use "projeto_novo"'}`);
+    throw new Error(`say which project to create it in: ${list || 'there are no projects, use "new_project"'}`);
   }
   if (!newProject && (await collections()).some(w => w.projectId === matches[0]._id && same(w.name, name))) {
-    throw new Error(`o projeto já tem a coleção "${name}"`);
+    throw new Error(`the project already has the collection "${name}"`);
   }
 
   const journal = new Journal();
@@ -147,25 +148,25 @@ async function createCollection(args: Record<string, any>, app: McpApp): Promise
   await models.cookieJar.getOrCreateForParentId(workspace._id);
   await models.workspaceMeta.getOrCreateByParentId(workspace._id);
   addResults({ id: workspace._id, name }, [{
-    text: '', label: `Criou a coleção ${name} no projeto ${project.name}${newProject ? ', também novo' : ''}`, icon: 'plus',
+    text: '', label: tr(`Criou a coleção ${name} no projeto ${project.name}${newProject ? ', também novo' : ''}`, `Created the collection ${name} in the project ${project.name}${newProject ? ', also new' : ''}`), icon: 'plus',
   }], journal);
   app.refresh();
-  return `criada a coleção ${aliases.of(workspace._id)} "${name}" no projeto ${aliases.of(project._id)} "${project.name}"`;
+  return `created the collection ${aliases.of(workspace._id)} "${name}" in the project ${aliases.of(project._id)} "${project.name}"`;
 }
 
 /** Fica fora do "Desfazer": é uma escolha da tela, e o usuário pode ter trocado de novo. */
 async function activateEnvironment(c: Collection, args: Record<string, any>, app: McpApp): Promise<string> {
-  const wanted = String(args.ambiente ?? '').trim();
+  const wanted = String(args.environment ?? '').trim();
   const byId = c.environments.filter(e => e._id === aliases.id(wanted));
   const found = byId.length ? byId : c.environments.filter(e => e.name.trim().toLowerCase() === wanted.toLowerCase());
   if (found.length !== 1) {
-    throw new Error(`${found.length ? 'há mais de um ambiente com esse nome' : `não existe o ambiente "${wanted}"`}. Use o id: ${c.environments.map(e => `${aliases.of(e._id)} "${e.name}"`).join('; ')}`);
+    throw new Error(`${found.length ? 'there is more than one environment with that name' : `there is no environment "${wanted}"`}. Use the id: ${c.environments.map(e => `${aliases.of(e._id)} "${e.name}"`).join('; ')}`);
   }
   const meta = await models.workspaceMeta.getOrCreateByParentId(c.id);
   await models.workspaceMeta.update(meta, { activeEnvironmentId: found[0]._id });
-  addResults(c, [{ text: '', label: `Ativou o ambiente ${found[0].name}`, icon: 'code' }], journalFor(c.id));
+  addResults(c, [{ text: '', label: tr(`Ativou o ambiente ${found[0].name}`, `Switched to the environment ${found[0].name}`), icon: 'code' }], journalFor(c.id));
   app.refresh();
-  return `ambiente ativo: "${found[0].name}"`;
+  return `active environment: "${found[0].name}"`;
 }
 
 async function findCollection(value: unknown): Promise<string> {
@@ -175,17 +176,17 @@ async function findCollection(value: unknown): Promise<string> {
   const matches = found.length ? found : all.filter(w => w.name.trim().toLowerCase() === wanted);
   if (matches.length !== 1) {
     const list = (matches.length ? matches : all).map(w => `${w.alias} "${w.name}" (${w.project})`).join('; ');
-    throw new Error(`${matches.length ? 'há mais de uma coleção com esse nome' : `não existe a coleção "${value ?? ''}"`}. Use o id: ${list}`);
+    throw new Error(`${matches.length ? 'there is more than one collection with that name' : `there is no collection "${value ?? ''}"`}. Use the id: ${list}`);
   }
   return matches[0].id;
 }
 
 function view(c: Collection, args: Record<string, any>): string {
-  const folderId = args.pasta && args.pasta !== 'raiz' ? aliases.id(String(args.pasta)) : undefined;
-  if (args.pasta && args.pasta !== 'raiz' && !(folderId && c.items.has(folderId) && isFolder(c.items.get(folderId)!))) {
-    throw new Error(`não existe a pasta "${args.pasta}" nesta coleção`);
+  const folderId = args.folder && args.folder !== 'root' ? aliases.id(String(args.folder)) : undefined;
+  if (args.folder && args.folder !== 'root' && !(folderId && c.items.has(folderId) && isFolder(c.items.get(folderId)!))) {
+    throw new Error(`there is no folder "${args.folder}" in this collection`);
   }
-  const search = String(args.busca ?? '').trim().toLowerCase();
+  const search = String(args.search ?? '').trim().toLowerCase();
   const text = outline(c, aliases, {
     folderId,
     only: search ? doc => `${isHttp(doc) ? doc.method : ''} ${doc.name} ${doc.url}`.toLowerCase().includes(search) : undefined,
@@ -198,6 +199,6 @@ function view(c: Collection, args: Record<string, any>): string {
     }
     pages[pages.length - 1] += `${line}\n`;
   }
-  const page = Math.min(Math.max(1, Number(args.pagina) || 1), pages.length);
-  return pages[page - 1] + (pages.length > 1 ? `\n(página ${page} de ${pages.length})` : '');
+  const page = Math.min(Math.max(1, Number(args.page) || 1), pages.length);
+  return pages[page - 1] + (pages.length > 1 ? `\n(page ${page} of ${pages.length})` : '');
 }

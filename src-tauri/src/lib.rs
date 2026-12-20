@@ -6,6 +6,7 @@
 //! janela de autorização OAuth etc.
 
 mod fs;
+mod i18n;
 mod githttp;
 mod grpc;
 mod background;

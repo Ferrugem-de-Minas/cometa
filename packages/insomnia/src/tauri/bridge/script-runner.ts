@@ -2,6 +2,7 @@
  * Main-window side of the script runner: keeps a hidden iframe
  * (script-host.html) and sends it scripts to execute.
  */
+import { tr } from '../../common/i18n';
 let frameReady: Promise<HTMLIFrameElement> | null = null;
 
 function getFrame(): Promise<HTMLIFrameElement> {
@@ -13,7 +14,7 @@ function getFrame(): Promise<HTMLIFrameElement> {
     iframe.setAttribute('aria-hidden', 'true');
     const timeout = setTimeout(() => {
       frameReady = null;
-      reject(new Error('O executor de scripts não iniciou'));
+      reject(new Error(tr('O executor de scripts não iniciou', "The script runner didn't start")));
     }, 20000);
     const onMessage = (e: MessageEvent) => {
       if (e.source === iframe.contentWindow && e.data?.type === 'cometa-script-host-ready') {

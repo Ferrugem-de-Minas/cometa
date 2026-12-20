@@ -1,5 +1,5 @@
 /** Esconde tokens, senhas e cookies de tudo o que vai para o Claude. */
-export const HIDDEN = '‹oculto›';
+export const HIDDEN = '‹hidden›';
 
 const SECRET_NAME = /token|secret|segredo|senha|passw|pwd|api[-_]?key|authoriz|credential|cookie|session|jwt|signature|private[-_]?key|^auth$|^key$|^pass$/i;
 const SECRET_VALUE = /eyJ[\w-]{8,}\.[\w-]+\.?[\w-]*|\b(?:sk|pk|rk|ghp|gho|xox[a-z]|AKIA)[-_]?[\w-]{14,}|(?<=\b(?:Bearer|Basic)\s+)[\w.+/=-]{8,}/g;

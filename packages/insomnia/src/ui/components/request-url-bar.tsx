@@ -1,3 +1,4 @@
+import { tr } from '../../common/i18n';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useFetcher, useParams, useRouteLoaderData, useSearchParams } from 'react-router-dom';
@@ -63,11 +64,11 @@ export const RequestUrlBar = forwardRef<RequestUrlBarHandle, Props>(({
       // Com envio repetido, o aviso voltaria a cada intervalo.
       setCurrentInterval(null);
       showAlert({
-        title: 'A requisição não foi enviada',
+        title: tr('A requisição não foi enviada', 'The request was not sent'),
         message: (
           <div className="flex flex-col gap-2 leading-normal">
             <p className="selectable whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</p>
-            {field && <p className="text-sm text-[--hl]">Campo: <code className="selectable">{field}</code></p>}
+            {field && <p className="text-sm text-[--hl]">{tr('Campo: ', 'Field: ')}<code className="selectable">{field}</code></p>}
           </div>
         ),
       });

@@ -1,129 +1,134 @@
 # Cometa
 
-Cliente de API para desktop feito com **Tauri 2 + Rust**, construído a partir do código do
-**Insomnia 10.3.0** (dezembro de 2024, licença Apache 2.0). A interface é a do Insomnia, com nome,
-logo e tema próprios; tudo o que no Insomnia rodava no Electron/Node agora roda em Rust.
+**English** | [Português](README.pt-BR.md)
 
-Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
+A desktop API client made with **Tauri 2 + Rust**, built from the code of
+**Insomnia 10.3.0** (December 2024, Apache 2.0 license). The interface is Insomnia's, with its own name,
+logo and theme; everything that ran on Electron/Node in Insomnia now runs in Rust.
 
-## O que funciona
+Everything is saved on your computer. There is no account, login or cloud.
 
-| Área | Situação |
+The interface is in English. The parts added by Cometa (the Claude panel, confirmations and updates)
+appear in Portuguese when the system is in Portuguese.
+
+## What works
+
+| Area | Status |
 | --- | --- |
-| Requisições HTTP (REST) | Motor próprio em Rust (reqwest): redirects, cookies, proxy, HTTP/1.1 e HTTP/2, gzip/deflate/brotli, timeline no estilo do curl |
-| Autenticação | Basic, Digest, NTLM, Bearer, API Key, AWS IAM, Hawk, ASAP, Netrc e OAuth 1.0/2.0 (inclui authorization code com PKCE em janela própria) |
-| Certificados | Certificados de cliente (PEM/PFX) e CA personalizada, opção de não validar SSL |
-| GraphQL | Consultas, variáveis e introspecção do schema |
-| WebSocket | Em Rust (tokio-tungstenite) |
-| Server-Sent Events | Em Rust, com a lista de eventos em tempo real |
-| gRPC | Em Rust (tonic): unário, stream do servidor, stream do cliente, bidirecional, reflexão do servidor e Buf reflection |
-| Scripts | Pre-request e after-response (`insomnia.*`), testes e Collection Runner |
-| MCP | O Claude Code do terminal organiza coleções, cria rotas (inclusive de cURL), edita, testa, envia requisições e roda pastas no app aberto, com "Desfazer" |
-| Coleções, ambientes, design de API (OpenAPI), template tags | Como no Insomnia |
-| Importação/exportação | Insomnia, Postman (inclusive dump .zip), OpenAPI/Swagger, HAR, cURL, WSDL |
-| Mock servers | Servidor de mocks embutido em `http://127.0.0.1:4010` (compatível com o mockbin), com histórico de chamadas |
-| Git Sync | Clonar, commit, push, pull, branches e histórico (URL + usuário + token) |
-| Plugins | Instalação pelo npm (Preferences → Plugins) e carregamento de plugins locais |
-| Temas | Todos os do Insomnia, mais os temas Cometa claro e escuro |
+| HTTP requests (REST) | Own engine in Rust (reqwest): redirects, cookies, proxy, HTTP/1.1 and HTTP/2, gzip/deflate/brotli, curl-style timeline |
+| Authentication | Basic, Digest, NTLM, Bearer, API Key, AWS IAM, Hawk, ASAP, Netrc and OAuth 1.0/2.0 (including authorization code with PKCE in its own window) |
+| Certificates | Client certificates (PEM/PFX) and custom CA, option to skip SSL validation |
+| GraphQL | Queries, variables and schema introspection |
+| WebSocket | In Rust (tokio-tungstenite) |
+| Server-Sent Events | In Rust, with a real-time event list |
+| gRPC | In Rust (tonic): unary, server streaming, client streaming, bidirectional, server reflection and Buf reflection |
+| Scripts | Pre-request and after-response (`insomnia.*`), tests and Collection Runner |
+| MCP | Claude Code in the terminal organizes collections, creates requests (from cURL too), edits, tests, sends requests and runs folders in the open app, with Undo |
+| Collections, environments, API design (OpenAPI), template tags | As in Insomnia |
+| Import/export | Insomnia, Postman (including .zip dumps), OpenAPI/Swagger, HAR, cURL, WSDL |
+| Mock servers | Built-in mock server at `http://127.0.0.1:4010` (compatible with mockbin), with call history |
+| Git Sync | Clone, commit, push, pull, branches and history (URL + user + token) |
+| Plugins | Installation from npm (Preferences → Plugins) and loading of local plugins |
+| Themes | All of Insomnia's, plus the light and dark Cometa themes |
 
-### Diferenças em relação ao Insomnia
+### Differences from Insomnia
 
-- Sem conta e sem nuvem: não há login, Cloud Sync nem colaboração. A IA da Kong saiu; no lugar
-  há o MCP descrito abaixo, que é opcional.
-  A organização "Pessoal" e o selo "Local" substituem a conta.
-- Mocks "na nuvem" rodam no servidor embutido no próprio Cometa.
-- Git Sync usa a aba **Git** (URL do repositório, usuário e token de acesso). Os botões de login com
-  GitHub/GitLab do Insomnia dependiam dos aplicativos OAuth da Kong e foram retirados; para GitHub
-  ou GitLab use um personal access token.
-- Plugins rodam dentro da janela do app. Plugins que dependem de módulos nativos do Node não funcionam.
+- No account and no cloud: there is no login, Cloud Sync or collaboration. Kong's AI is gone; in its place
+  is the MCP described below, which is optional.
+  The "Personal" organization and the "Local" badge replace the account.
+- "Cloud" mocks run on the server built into Cometa itself.
+- Git Sync uses the **Git** tab (repository URL, user and access token). Insomnia's GitHub/GitLab login
+  buttons depended on Kong's OAuth apps and were removed; for GitHub
+  or GitLab, use a personal access token.
+- Plugins run inside the app window. Plugins that depend on native Node modules don't work.
 
-## Uso pelo terminal (MCP)
+## Using it from the terminal (MCP)
 
-Enquanto está aberto, o Cometa atende pedidos do [Claude Code](https://claude.com/claude-code) do terminal. Cadastre uma vez:
+While it is open, Cometa handles requests from [Claude Code](https://claude.com/claude-code) in the terminal. Register it once:
 
 ```bash
 claude mcp add --scope user cometa -- cometa mcp
 ```
 
-No AppImage, troque `cometa` pelo caminho do arquivo; o botão **Claude**, no topo, mostra o comando
-pronto. Depois é só pedir: "leia as rotas deste backend e crie no Cometa as que faltam".
+With the AppImage, replace `cometa` with the path to the file; the **Claude** button at the top shows the
+ready-made command. Then just ask: "read this backend's routes and create the missing ones in Cometa".
 
-- Com o app fechado, as ferramentas avisam que é preciso abri-lo.
-- Ele organiza, cria rotas (inclusive de vários cURLs de uma vez), coleções, ambientes e scripts,
-  troca o ambiente ativo, envia rotas, roda pastas inteiras e lê as respostas já guardadas.
-- **Excluir**, **salvar scripts**, **enviar requisições** e **rodar pastas** esperam a confirmação na
-  janela do Cometa. Ela mostra o endereço com as variáveis resolvidas; um script de antes do envio
-  ainda pode trocá-lo.
-- O botão **Claude** mostra o que foi feito, com **Desfazer** para o pedido inteiro. O histórico
-  some ao fechar o app.
-- O Claude recebe nomes, URLs, variáveis e, quando pede, os detalhes das rotas e as respostas, as dos
-  envios e as guardadas. Tokens, senhas e cookies viram `‹oculto›` antes, pelo nome do campo ou pelo formato do
-  valor; um segredo num campo de nome comum pode passar. O que você escrever no terminal,
-  inclusive um cURL com token, ele vê.
-- A comunicação é por um soquete local (`$XDG_RUNTIME_DIR/cometa.sock`) que só o seu usuário
-  acessa. Não abre porta de rede.
+- When the app is closed, the tools say that it needs to be opened.
+- It organizes, creates requests (including from several cURLs at once), collections, environments and scripts,
+  switches the active environment, sends requests, runs whole folders and reads the saved responses.
+- **Deleting**, **saving scripts**, **sending requests** and **running folders** wait for confirmation in the
+  Cometa window. It shows the address with the variables resolved; a pre-request script
+  can still change it.
+- The **Claude** button shows what was done, with **Undo** for the whole request. The history
+  disappears when the app closes.
+- Claude receives names, URLs, variables and, when it asks for them, request details and responses, both from
+  its sends and saved ones. Tokens, passwords and cookies are first replaced by `‹hidden›`, based on
+  the field name or the format of the value; a secret in a field with an ordinary name may get through. It sees
+  whatever you type in the terminal, including a cURL with a token.
+- Communication goes through a local socket (`$XDG_RUNTIME_DIR/cometa.sock`) that only your user
+  can access. It doesn't open a network port.
 
-O código fica em `src-tauri/src/mcp.rs` e em `packages/insomnia/src/mcp/`; as ferramentas
-são descritas em `tools.json`.
+The tool names and their replies to Claude are always in English. The code is in `src-tauri/src/mcp.rs` and
+`packages/insomnia/src/mcp/`; the tools are described in `tools.json`.
 
-## Como rodar
+## Running
 
-Pré-requisitos:
+Requirements:
 
-- [Node.js](https://nodejs.org) 20 ou mais novo
-- [Rust](https://rustup.rs) estável
-- As dependências de sistema do Tauri: <https://v2.tauri.app/start/prerequisites/>
-  (no Windows: WebView2 e as Build Tools do Visual Studio; no Linux: webkit2gtk 4.1 e afins)
+- [Node.js](https://nodejs.org) 20 or newer
+- Stable [Rust](https://rustup.rs)
+- Tauri's system dependencies: <https://v2.tauri.app/start/prerequisites/>
+  (on Windows: WebView2 and the Visual Studio Build Tools; on Linux: webkit2gtk 4.1 and related packages)
 
 ```bash
-npm install          # o .npmrc já desliga os scripts de instalação (Electron e libcurl não são usados)
-npm run dev          # abre o Cometa em modo de desenvolvimento
-npm run build        # gera os instaladores em src-tauri/target/release/bundle/
+npm install          # .npmrc already turns off install scripts (Electron and libcurl are not used)
+npm run dev          # opens Cometa in development mode
+npm run build        # builds the installers in src-tauri/target/release/bundle/
 ```
 
-### Versões e atualização automática
+### Versions and automatic updates
 
-Cada push na `main` roda o workflow `.github/workflows/ci.yml`, que testa, compila, assina e
-publica uma versão nova para Linux (`.AppImage` e `.deb`) em
-[Releases](https://github.com/Ferrugem-de-Minas/cometa/releases). Mudanças só em documentação não
-geram versão.
+Each push to `main` runs the `.github/workflows/ci.yml` workflow, which tests, builds, signs and
+publishes a new version for Linux (`.AppImage` and `.deb`) in
+[Releases](https://github.com/Ferrugem-de-Minas/cometa/releases). Documentation-only changes don't
+produce a version.
 
-O app instalado procura versão nova ao abrir e a cada 5 minutos, baixa em segundo plano e pergunta
-antes de reiniciar. Prefira o **AppImage**: ele se atualiza sem pedir senha. O `.deb` pede a senha
-do computador a cada atualização.
+The installed app checks for a new version when it opens and every 5 minutes, downloads it in the background
+and asks before restarting. Prefer the **AppImage**: it updates without asking for a password. The `.deb` asks
+for the computer's password on each update.
 
-O número da versão é o `<maior>.<menor>` do `tauri.conf.json` mais o número da execução do workflow.
+The version number is the `<major>.<minor>` from `tauri.conf.json` plus the workflow run number.
 
-Os dados ficam na pasta do app (`%APPDATA%\app.cometa.desktop` no Windows,
-`~/Library/Application Support/app.cometa.desktop` no macOS, `~/.local/share/app.cometa.desktop`
-no Linux). O formato dos bancos é o mesmo do Insomnia (`insomnia.*.db`), e um backup é feito em
-`backups/<versão>` na primeira abertura de cada versão.
+The data is stored in the app's folder (`%APPDATA%\app.cometa.desktop` on Windows,
+`~/Library/Application Support/app.cometa.desktop` on macOS, `~/.local/share/app.cometa.desktop`
+on Linux). The database format is the same as Insomnia's (`insomnia.*.db`), and a backup is made in
+`backups/<version>` the first time each version is opened.
 
-## Como o código está organizado
+## How the code is organized
 
 ```
-packages/insomnia/        interface do Insomnia 10.3 (React), com as mudanças do Cometa
-  src/tauri/              ponte entre a interface e o Rust (substitui o processo principal do Electron)
-    shims/                substitutos de electron, fs, os, path, process...
-    bridge/               window.main, diálogos, arquivos, menu de contexto, plugins, backup
-    network/              HTTP, WebSocket, SSE e gRPC do lado da interface
-  vite.tauri.config.ts    build da interface para o Tauri
-packages/insomnia-sdk/    SDK dos scripts (insomnia.*), do Insomnia
-packages/insomnia-testing/ testes unitários (mocha), do Insomnia
-src-tauri/                app Tauri em Rust
-  src/http.rs             motor HTTP (auth, cookies, redirects, timeline)
-  src/ws.rs, sse.rs       WebSocket e Server-Sent Events
-  src/grpc.rs             gRPC e reflexão
-  src/mock.rs             servidor de mocks embutido
-  src/githttp.rs          transporte HTTP do Git Sync
-  src/plugins.rs          instalação de plugins pelo npm
-  src/fs.rs, oauth.rs     arquivos, janela de OAuth, NTLM, dump do Postman
+packages/insomnia/        Insomnia 10.3 interface (React), with Cometa's changes
+  src/tauri/              bridge between the interface and Rust (replaces Electron's main process)
+    shims/                replacements for electron, fs, os, path, process...
+    bridge/               window.main, dialogs, files, context menu, plugins, backup
+    network/              interface side of HTTP, WebSocket, SSE and gRPC
+  vite.tauri.config.ts    interface build for Tauri
+packages/insomnia-sdk/    script SDK (insomnia.*), from Insomnia
+packages/insomnia-testing/ unit tests (mocha), from Insomnia
+src-tauri/                Tauri app in Rust
+  src/http.rs             HTTP engine (auth, cookies, redirects, timeline)
+  src/ws.rs, sse.rs       WebSocket and Server-Sent Events
+  src/grpc.rs             gRPC and reflection
+  src/mock.rs             built-in mock server
+  src/githttp.rs          HTTP transport for Git Sync
+  src/plugins.rs          plugin installation from npm
+  src/fs.rs, oauth.rs     files, OAuth window, NTLM, Postman dump
 ```
 
-## Licença e créditos
+## License and credits
 
-O Cometa é baseado no [Insomnia](https://github.com/Kong/insomnia), © Kong Inc., distribuído sob a
-[Apache License 2.0](LICENSE). Este projeto mantém essa licença. A lista das mudanças feitas sobre o
-código original está em [NOTICE](NOTICE).
+Cometa is based on [Insomnia](https://github.com/Kong/insomnia), © Kong Inc., distributed under the
+[Apache License 2.0](LICENSE). This project keeps that license. The list of changes made to the
+original code is in [NOTICE](NOTICE).
 
-"Insomnia" e "Kong" são marcas da Kong Inc. O Cometa não é afiliado nem endossado pela Kong.
+"Insomnia" and "Kong" are trademarks of Kong Inc. Cometa is not affiliated with or endorsed by Kong.

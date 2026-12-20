@@ -28,40 +28,40 @@ beforeEach(async () => {
 
 describe('mcp', () => {
   it('anuncia toda ferramenta que o app atende, e só elas', () => {
-    expect(TOOLS.map(t => t.name).sort()).toEqual([...TOOL_NAMES, 'listar_colecoes', 'criar_colecao', 'ver_colecao', 'enviar_requisicao', 'rodar_pasta', 'ver_respostas', 'ativar_ambiente', 'desfazer'].sort());
+    expect(TOOLS.map(t => t.name).sort()).toEqual([...TOOL_NAMES, 'list_collections', 'create_collection', 'view_collection', 'send_requests', 'run_folder', 'view_responses', 'activate_environment', 'undo'].sort());
   });
 
   it('lista, filtra e usa ids que vêm do próprio id', async () => {
     const id = hex(counter).slice(0, 8);
-    expect(await handle('listar_colecoes', {}, app)).toContain(`wrk_${id} "Loja ${counter}"`);
-    const view = await handle('ver_colecao', { colecao: `loja ${counter}` }, app);
-    expect(view).toContain(`fld_${id} [pasta] Clientes`);
+    expect(await handle('list_collections', {}, app)).toContain(`wrk_${id} "Loja ${counter}"`);
+    const view = await handle('view_collection', { collection: `loja ${counter}` }, app);
+    expect(view).toContain(`fld_${id} [folder] Clientes`);
     expect(view).toContain(`req_${id} GET Listar`);
     expect(view).not.toContain('abc');
-    expect(await handle('ver_colecao', { colecao: wrk, busca: 'nada disso' }, app)).toContain('nada encontrado');
-    await expect(handle('ver_colecao', { colecao: 'outra' }, app)).rejects.toThrow('não existe a coleção');
+    expect(await handle('view_collection', { collection: wrk, search: 'nada disso' }, app)).toContain('nothing found');
+    await expect(handle('view_collection', { collection: 'outra' }, app)).rejects.toThrow('there is no collection');
   });
 
   it('cria de um cURL e desfaz', async () => {
     const id = hex(counter).slice(0, 8);
-    await handle('criar_rotas_de_curl', { colecao: wrk, itens: [{ nome: 'Criar', pasta: `fld_${id}`, curl: "curl https://x.com/c -d '{\"a\":\"b@c=\"}'" }] }, app);
+    await handle('create_requests_from_curl', { collection: wrk, items: [{ name: 'Criar', folder: `fld_${id}`, curl: "curl https://x.com/c -d '{\"a\":\"b@c=\"}'" }] }, app);
     const [doc] = await db.find<Request>('Request', { parentId: `fld_${hex(counter)}` } as any);
     expect(doc).toMatchObject({ name: 'Criar', method: 'POST', body: { text: '{"a":"b@c="}' } });
-    expect(await handle('desfazer', { colecao: wrk }, app)).toBe('desfeito');
+    expect(await handle('undo', { collection: wrk }, app)).toBe('undone');
     expect(await names()).toEqual(['Clientes', 'Listar']);
-    await expect(handle('desfazer', { colecao: wrk }, app)).rejects.toThrow('não há mudança');
+    await expect(handle('undo', { collection: wrk }, app)).rejects.toThrow('there is no change');
   });
 
   it('desfaz de uma vez o pedido inteiro', async () => {
     const id = hex(counter).slice(0, 8);
-    await handle('criar_pasta', { colecao: wrk, nome: 'A' }, app);
-    await handle('mover', { colecao: wrk, ids: [`req_${id}`], pasta: `fld_${id}` }, app);
-    await handle('renomear', { colecao: wrk, itens: [{ id: `req_${id}`, nome: 'B' }] }, app);
+    await handle('create_folder', { collection: wrk, name: 'A' }, app);
+    await handle('move', { collection: wrk, ids: [`req_${id}`], folder: `fld_${id}` }, app);
+    await handle('rename', { collection: wrk, items: [{ id: `req_${id}`, name: 'B' }] }, app);
     expect(await names()).toEqual(['A', 'B', 'Clientes']);
-    expect(await handle('desfazer', { colecao: wrk }, app)).toBe('desfeito');
+    expect(await handle('undo', { collection: wrk }, app)).toBe('undone');
     expect(await names()).toEqual(['Clientes', 'Listar']);
     expect((await models.request.getById(`req_${hex(counter)}`))?.parentId).toBe(wrk);
-    await expect(handle('desfazer', { colecao: wrk }, app)).rejects.toThrow('não há mudança');
+    await expect(handle('undo', { collection: wrk }, app)).rejects.toThrow('there is no change');
   });
 
   it('mostra o endereço de verdade na confirmação', async () => {
@@ -69,15 +69,15 @@ describe('mcp', () => {
     const doc = (await models.request.getById(`req_${hex(counter)}`))!;
     await models.request.update(doc, { url: '{{ _.base_url }}/c?t={{ _.token }}' });
     app.confirm = vi.fn(async () => false);
-    await handle('enviar_requisicao', { colecao: wrk, ids: [`req_${hex(counter).slice(0, 8)}`] }, app);
-    expect((app.confirm as any).mock.calls[0][1]).toEqual(['GET Listar — https://producao.com/c?t=‹oculto›']);
+    await handle('send_requests', { collection: wrk, ids: [`req_${hex(counter).slice(0, 8)}`] }, app);
+    expect((app.confirm as any).mock.calls[0][1]).toEqual(['GET Listar — https://producao.com/c?t=‹hidden›']);
   });
 
   it('não exclui nem envia sem confirmação', async () => {
     app.confirm = vi.fn(async () => false);
     const ids = [`req_${hex(counter).slice(0, 8)}`];
-    expect(await handle('excluir', { colecao: wrk, ids }, app)).toContain('não deixou');
-    expect(await handle('enviar_requisicao', { colecao: wrk, ids }, app)).toContain('não deixou');
+    expect(await handle('delete', { collection: wrk, ids }, app)).toContain('declined');
+    expect(await handle('send_requests', { collection: wrk, ids }, app)).toContain('declined');
     expect(app.send).not.toHaveBeenCalled();
     expect(await names()).toEqual(['Clientes', 'Listar']);
   });
@@ -85,16 +85,16 @@ describe('mcp', () => {
   it('devolve a resposta sem os segredos', async () => {
     app.send = vi.fn(async () => ({ statusCode: 200, statusMessage: 'OK', contentType: 'application/json', elapsedTime: 12.4, headers: [{ name: 'Set-Cookie', value: 'sid=9' }] })) as any;
     app.readBody = vi.fn(async () => '{"nome":"Ana","access_token":"xyz"}');
-    const text = await handle('enviar_requisicao', { colecao: wrk, ids: [`req_${hex(counter)}`.slice(0, 12)] }, app);
-    expect(text).toContain('200 OK em 12 ms');
+    const text = await handle('send_requests', { collection: wrk, ids: [`req_${hex(counter)}`.slice(0, 12)] }, app);
+    expect(text).toContain('200 OK in 12 ms');
     expect(text).toContain('"nome":"Ana"');
     expect(text).not.toMatch(/xyz|sid=9/);
   });
 
   it('edita só o que foi pedido e recusa a marca de oculto', async () => {
     const id = `req_${hex(counter).slice(0, 8)}`;
-    await expect(handle('editar_rota', { colecao: wrk, id, cabecalhos: { Cookie: '‹oculto›' } }, app)).rejects.toThrow('não vê');
-    await handle('editar_rota', { colecao: wrk, id, cabecalhos: { Accept: 'text/plain' }, params: { q: 1 } }, app);
+    await expect(handle('edit_request', { collection: wrk, id, headers: { Cookie: '‹hidden›' } }, app)).rejects.toThrow('cannot see');
+    await handle('edit_request', { collection: wrk, id, headers: { Accept: 'text/plain' }, params: { q: 1 } }, app);
     expect(await models.request.getById(`req_${hex(counter)}`)).toMatchObject({
       headers: [{ name: 'Cookie', value: 'sid=1' }, { name: 'Accept', value: 'text/plain' }], parameters: [{ name: 'q', value: '1' }],
     });
@@ -103,9 +103,9 @@ describe('mcp', () => {
   it('traz de volta o que foi excluído, com o conteúdo', async () => {
     const id = hex(counter).slice(0, 8);
     await models.request.create({ name: 'Dentro', parentId: `fld_${hex(counter)}`, authentication: { type: 'bearer', token: 't' } as any });
-    await handle('excluir', { colecao: wrk, ids: [`fld_${id}`, `req_${id}`] }, app);
+    await handle('delete', { collection: wrk, ids: [`fld_${id}`, `req_${id}`] }, app);
     expect(await names()).toEqual([]);
-    await handle('desfazer', { colecao: wrk }, app);
+    await handle('undo', { collection: wrk }, app);
     expect(await names()).toEqual(['Clientes', 'Dentro', 'Listar']);
     const [doc] = await db.find<Request>('Request', { name: 'Dentro', parentId: `fld_${hex(counter)}` } as any);
     expect(doc.authentication).toMatchObject({ token: 't' });
@@ -113,38 +113,38 @@ describe('mcp', () => {
 
   it('o desfazer respeita o que o usuário mudou depois', async () => {
     const id = hex(counter).slice(0, 8);
-    await handle('criar_pasta', { colecao: wrk, nome: 'Nova' }, app);
-    await handle('renomear', { colecao: wrk, itens: [{ id: `req_${id}`, nome: 'IA' }] }, app);
+    await handle('create_folder', { collection: wrk, name: 'Nova' }, app);
+    await handle('rename', { collection: wrk, items: [{ id: `req_${id}`, name: 'IA' }] }, app);
     const [folder] = await db.find<any>('RequestGroup', { parentId: wrk, name: 'Nova' } as any);
     await models.request.create({ name: 'Minha', parentId: folder._id });
     const doc = (await models.request.getById(`req_${hex(counter)}`))!;
     await db.update({ ...doc, name: 'Meu nome', modified: doc.modified + 1 });
-    expect(await handle('desfazer', { colecao: wrk }, app)).toContain('2 item(ns) ficaram');
+    expect(await handle('undo', { collection: wrk }, app)).toContain('2 item(s) were left');
     expect(await names()).toEqual(['Clientes', 'Meu nome', 'Minha', 'Nova']);
   });
 
   it('não alcança outra coleção nem põe a pasta dentro dela mesma', async () => {
     const id = hex(counter).slice(0, 8);
-    await handle('ver_colecao', { colecao: `wrk_${hex(1)}` }, app);
+    await handle('view_collection', { collection: `wrk_${hex(1)}` }, app);
     if (counter > 1) {
-      await expect(handle('excluir', { colecao: wrk, ids: [`req_${hex(1).slice(0, 8)}`] }, app)).rejects.toThrow('não existe');
+      await expect(handle('delete', { collection: wrk, ids: [`req_${hex(1).slice(0, 8)}`] }, app)).rejects.toThrow('there is no');
     }
-    await expect(handle('mover', { colecao: wrk, ids: [`fld_${id}`], pasta: `fld_${id}` }, app)).rejects.toThrow('dentro dela mesma');
+    await expect(handle('move', { collection: wrk, ids: [`fld_${id}`], folder: `fld_${id}` }, app)).rejects.toThrow('into itself');
   });
 
   it('cria ambiente e define variável nos dois formatos', async () => {
-    const text = await handle('criar_ambiente', { colecao: wrk, nome: 'local', variaveis: { base_url: 'http://localhost' } }, app);
-    await handle('definir_variavel', { colecao: wrk, ambiente: text.split(' ').pop(), nome: 'porta', valor: '3000' }, app);
+    const text = await handle('create_environment', { collection: wrk, name: 'local', variables: { base_url: 'http://localhost' } }, app);
+    await handle('set_variable', { collection: wrk, environment: text.split(' ').pop(), name: 'porta', value: '3000' }, app);
     const env = (await loadCollection(wrk)).environments.find(e => e.name === 'local')!;
     expect(env.data).toEqual({ base_url: 'http://localhost', porta: '3000' });
     expect(env.kvPairData?.map(p => p.name)).toEqual(['base_url', 'porta']);
   });
 
   it('cria várias rotas de cURL, ou nenhuma se uma tiver defeito', async () => {
-    const good = { nome: 'A', curl: 'curl http://h.com/a' };
-    await expect(handle('criar_rotas_de_curl', { colecao: wrk, itens: [good, { nome: 'B', curl: 'wget x' }] }, app)).rejects.toThrow('item 2');
+    const good = { name: 'A', curl: 'curl http://h.com/a' };
+    await expect(handle('create_requests_from_curl', { collection: wrk, items: [good, { name: 'B', curl: 'wget x' }] }, app)).rejects.toThrow('item 2');
     expect(await names()).toEqual(['Clientes', 'Listar']);
-    await handle('criar_rotas_de_curl', { colecao: wrk, itens: [good, { nome: 'B', curl: 'curl http://h.com/b' }] }, app);
+    await handle('create_requests_from_curl', { collection: wrk, items: [good, { name: 'B', curl: 'curl http://h.com/b' }] }, app);
     const c = await loadCollection(wrk);
     expect(c.children.get(wrk)!.slice(-2).map(d => d.name)).toEqual(['A', 'B']);
   });
@@ -155,49 +155,49 @@ describe('mcp', () => {
     await models.requestGroup.update(folder, { environment: { host: 'producao.com' } });
     await models.request.create({ _id: `req_${hex(counter + 5000)}`, name: 'Dentro', parentId: folder._id, url: '{{ _.base_url }}/c' });
     app.confirm = vi.fn(async () => false);
-    await handle('ver_colecao', { colecao: wrk }, app);
-    await handle('enviar_requisicao', { colecao: wrk, ids: [`req_${hex(counter + 5000).slice(0, 8)}`] }, app);
+    await handle('view_collection', { collection: wrk }, app);
+    await handle('send_requests', { collection: wrk, ids: [`req_${hex(counter + 5000).slice(0, 8)}`] }, app);
     expect((app.confirm as any).mock.calls[0][1]).toEqual(['GET Dentro — https://producao.com/c']);
   });
 
   it('troca o ambiente ativo por nome ou id', async () => {
-    await handle('criar_ambiente', { colecao: wrk, nome: 'Homologação', variaveis: {} }, app);
-    expect(await handle('ativar_ambiente', { colecao: wrk, ambiente: 'homologação' }, app)).toContain('Homologação');
+    await handle('create_environment', { collection: wrk, name: 'Homologação', variables: {} }, app);
+    expect(await handle('activate_environment', { collection: wrk, environment: 'homologação' }, app)).toContain('Homologação');
     const c = await loadCollection(wrk);
     expect(c.activeEnvironmentId).toBe(c.environments.find(e => e.name === 'Homologação')!._id);
-    await expect(handle('ativar_ambiente', { colecao: wrk, ambiente: 'nada' }, app)).rejects.toThrow('não existe o ambiente');
+    await expect(handle('activate_environment', { collection: wrk, environment: 'nada' }, app)).rejects.toThrow('there is no environment');
   });
 
   it('scripts só são salvos com confirmação, e voltam sem os segredos', async () => {
     const id = `req_${hex(counter).slice(0, 8)}`;
     const code = "const senha = 'abc123';\ninsomnia.environment.set('token', insomnia.response.json().token);";
-    const call = () => handle('definir_scripts', { colecao: wrk, itens: [{ id, depois_da_resposta: code }] }, app);
+    const call = () => handle('set_scripts', { collection: wrk, items: [{ id, after_response: code }] }, app);
     app.confirm = vi.fn(async () => false);
-    expect(await call()).toContain('não deixou');
+    expect(await call()).toContain('declined');
     expect((app.confirm as any).mock.calls[0][1][0]).toContain(code);
     expect((await models.request.getById(`req_${hex(counter)}`))?.afterResponseScript).toBeFalsy();
     app.confirm = vi.fn(async () => true);
     await call();
-    const text = await handle('ver_rota', { colecao: wrk, ids: [id] }, app);
+    const text = await handle('view_requests', { collection: wrk, ids: [id] }, app);
     expect(text).toContain("insomnia.environment.set('token', insomnia.response.json().token)");
     expect(text).not.toContain('abc123');
-    await handle('desfazer', { colecao: wrk }, app);
+    await handle('undo', { collection: wrk }, app);
     expect((await models.request.getById(`req_${hex(counter)}`))?.afterResponseScript).toBeFalsy();
   });
 
   it('lê as respostas guardadas sem enviar', async () => {
     const parentId = `req_${hex(counter)}`;
     const id = parentId.slice(0, 12);
-    expect(await handle('ver_respostas', { colecao: wrk, id }, app)).toContain('ainda não tem');
+    expect(await handle('view_responses', { collection: wrk, id }, app)).toContain('no saved responses');
     const make = (n: number, statusCode: number) => models.response.create({ _id: `res_${hex(counter * 100 + n)}`, parentId, created: n, statusCode, statusMessage: 'X', contentType: 'application/json', environmentId: null } as any);
     await make(1, 200);
     await make(2, 500);
     app.readBody = vi.fn(async r => `{"codigo":${r.statusCode},"senha":"xyz"}`);
-    const text = await handle('ver_respostas', { colecao: wrk, id }, app);
+    const text = await handle('view_responses', { collection: wrk, id }, app);
     expect(text.indexOf('500 X')).toBeLessThan(text.indexOf('200 X'));
     expect(text).toContain('"codigo":500');
     expect(text).not.toMatch(/xyz|"codigo":200/);
-    expect(await handle('ver_respostas', { colecao: wrk, id, respostas: [`res_${hex(counter * 100 + 1).slice(0, 8)}`] }, app)).toContain('"codigo":200');
+    expect(await handle('view_responses', { collection: wrk, id, responses: [`res_${hex(counter * 100 + 1).slice(0, 8)}`] }, app)).toContain('"codigo":200');
     expect(app.send).not.toHaveBeenCalled();
   });
 
@@ -217,31 +217,31 @@ describe('mcp', () => {
       });
       return null;
     });
-    const text = await handle('rodar_pasta', { colecao: wrk, pasta: fld.slice(0, 12) }, app);
+    const text = await handle('run_folder', { collection: wrk, folder: fld.slice(0, 12) }, app);
     expect((app.run as any).mock.calls[0][1].map((r: any) => r.name)).toEqual(['A', 'B']);
-    expect(text).toContain('2 envio(s), 1 com problema');
-    expect(text).toMatch(/✓ \S+ A: 404 Not Found.*testes 1\/1/);
-    expect(text).toMatch(/✗ \S+ B: erro: conexão recusada/);
+    expect(text).toContain('2 sent, 1 with problems');
+    expect(text).toMatch(/✓ \S+ A: 404 Not Found.*tests 1\/1/);
+    expect(text).toMatch(/✗ \S+ B: error: conexão recusada/);
     app.confirm = vi.fn(async () => false);
-    expect(await handle('rodar_pasta', { colecao: wrk, pasta: 'raiz' }, app)).toContain('não deixou');
+    expect(await handle('run_folder', { collection: wrk, folder: 'root' }, app)).toContain('declined');
     expect(app.run).toHaveBeenCalledTimes(1);
   });
 
   it('cria coleção em projeto novo e desfaz os dois', async () => {
-    const text = await handle('criar_colecao', { nome: 'Nova', projeto_novo: `Projeto ${counter}` }, app);
+    const text = await handle('create_collection', { name: 'Nova', new_project: `Projeto ${counter}` }, app);
     const id = text.match(/wrk_\w+/)![0];
-    expect(await handle('listar_colecoes', {}, app)).toContain(`${id} "Nova" — projeto Projeto ${counter}, 0 rota(s)`);
-    await handle('criar_rota', { colecao: id, nome: 'R', metodo: 'GET', url: 'http://h.com' }, app);
-    expect(await handle('desfazer', { colecao: id }, app)).toBe('desfeito');
-    expect(await handle('listar_colecoes', {}, app)).not.toContain(`Projeto ${counter}`);
+    expect(await handle('list_collections', {}, app)).toContain(`${id} "Nova" — project Projeto ${counter}, 0 request(s)`);
+    await handle('create_request', { collection: id, name: 'R', method: 'GET', url: 'http://h.com' }, app);
+    expect(await handle('undo', { collection: id }, app)).toBe('undone');
+    expect(await handle('list_collections', {}, app)).not.toContain(`Projeto ${counter}`);
   });
 
   it('desfazer mantém a coleção nova que o usuário já usou', async () => {
-    const text = await handle('criar_colecao', { nome: 'Usada', projeto_novo: `Projeto ${counter}` }, app);
+    const text = await handle('create_collection', { name: 'Usada', new_project: `Projeto ${counter}` }, app);
     const alias = text.match(/wrk_\w+/)![0];
     const ws = (await db.find<any>('Workspace', { name: 'Usada' } as any)).pop();
     await models.request.create({ name: 'Minha', parentId: ws._id });
-    expect(await handle('desfazer', { colecao: alias }, app)).toContain('ficaram');
+    expect(await handle('undo', { collection: alias }, app)).toContain('were left');
     expect(await models.workspace.getById(ws._id)).toBeTruthy();
   });
 });

@@ -1,3 +1,4 @@
+import { tr } from '../../common/i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import React, { type FC, useEffect, useRef, useState } from 'react';
@@ -77,17 +78,17 @@ export const McpHost: FC = () => {
         const response = after?.activeResponseId && after.activeResponseId !== before.activeResponseId ? await models.response.getById(after.activeResponseId) : null;
         if (!response && result instanceof Response) {
           const error = new URL(result.headers.get('Location') || '/', 'http://cometa.local').searchParams.get('error');
-          throw new Error(error || 'a requisição não saiu');
+          throw new Error(error || 'the request was not sent');
         }
         return response;
       },
       run: async (workspaceId, routes, { folderId, iterations, bail, delay }) => {
         const { runCollectionAction, getExecution, cancelExecution } = await import('../routes/runner');
         if (getExecution(workspaceId) !== undefined) {
-          throw new Error('o Runner já está rodando nesta coleção; espere terminar');
+          throw new Error('the Runner is already running in this collection; wait for it to finish');
         }
         if (cancelled.has(callId)) {
-          throw new Error('cancelado');
+          throw new Error('canceled');
         }
         const workspace = await models.workspace.getById(workspaceId);
         const project = workspace && await models.project.getById(workspace.parentId);
@@ -147,14 +148,14 @@ export const McpHost: FC = () => {
   return createPortal(
     <div data-react-aria-top-layer="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
       <div role="alertdialog" aria-modal="true" aria-label={question.title} className="w-[560px] max-w-[90vw] flex flex-col gap-3 p-5 rounded-md border border-solid border-[--hl-md] bg-[--color-bg] text-[--color-font] shadow-lg">
-        <p className="flex items-center gap-2 text-xs text-[--hl]"><Icon icon="terminal" /> Pedido do terminal</p>
+        <p className="flex items-center gap-2 text-xs text-[--hl]"><Icon icon="terminal" />{tr(' Pedido do terminal', ' Request from the terminal')}</p>
         <p className="font-semibold leading-normal">{question.title}</p>
         <ul className="text-sm max-h-[50vh] overflow-y-auto flex flex-col gap-1">
           {question.items.map((item, i) => <li key={i} className="[overflow-wrap:anywhere] whitespace-pre-wrap leading-normal">{item}</li>)}
         </ul>
         {/* O foco não vai para nenhum botão: um Enter digitado em outro campo não confirma nada. */}
         <div className="flex justify-end gap-2">
-          <Button className={button} onPress={() => question.answer(false)}>Cancelar</Button>
+          <Button className={button} onPress={() => question.answer(false)}>{tr('Cancelar', 'Cancel')}</Button>
           <Button className={`${button} !border-[--color-danger] !text-[--color-danger]`} onPress={() => question.answer(true)}>{question.yes}</Button>
         </div>
       </div>

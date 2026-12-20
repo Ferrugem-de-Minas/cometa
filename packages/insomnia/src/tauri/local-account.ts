@@ -3,6 +3,7 @@
  * personal organization fetched from a cloud API, so we create a local
  * session and answer those API calls locally (see localApi).
  */
+import { tr } from '../common/i18n';
 export const LOCAL_ACCOUNT_ID = 'acct_cometa_local';
 export const LOCAL_SESSION_ID = 'sess_cometa_local';
 export const LOCAL_ORG_ID = 'org_cometa_local';
@@ -10,21 +11,21 @@ export const LOCAL_ORG_ID = 'org_cometa_local';
 const organization = {
   id: LOCAL_ORG_ID,
   name: 'pessoal',
-  display_name: 'Pessoal',
+  display_name: tr('Pessoal', 'Personal'),
   metadata: { organizationType: 'personal', ownerAccountId: LOCAL_ACCOUNT_ID },
 };
 
 const user = {
   id: LOCAL_ACCOUNT_ID,
   email: 'local@cometa.app',
-  name: 'Você',
+  name: tr('Você', 'You'),
   picture: '',
   bio: '',
   github: '',
   linkedin: '',
   twitter: '',
   identities: null,
-  given_name: 'Você',
+  given_name: tr('Você', 'You'),
   family_name: '',
 };
 
@@ -48,7 +49,7 @@ const features = {
 
 export class LocalApiNotAvailable extends Error {
   constructor(path: string) {
-    super(`Recurso de nuvem indisponível no Cometa (${path}). Tudo é salvo localmente.`);
+    super(tr(`Recurso de nuvem indisponível no Cometa (${path}). Tudo é salvo localmente.`, `Cloud feature unavailable in Cometa (${path}). Everything is saved locally.`));
   }
 }
 

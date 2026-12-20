@@ -59,7 +59,7 @@ export interface Collection {
 export async function loadCollection(workspaceId: string): Promise<Collection> {
   const workspace = await models.workspace.getById(workspaceId);
   if (!workspace) {
-    throw new Error('A coleção não existe mais.');
+    throw new Error('the collection no longer exists');
   }
   const items = new Map<string, Item>();
   const children = new Map<string, Item[]>();
@@ -97,13 +97,13 @@ export interface OutlineOptions {
 }
 
 export function outline(c: Collection, aliases: Aliases, { folderId, only }: OutlineOptions = {}): string {
-  const out = [`Coleção: ${line(c.name, 100)}`];
+  const out = [`Collection: ${line(c.name, 100)}`];
   const shown = (doc: Item): boolean => !only || (isFolder(doc) ? (c.children.get(doc._id) || []).some(shown) : only(doc));
   const walk = (parent: string, depth: number) => {
     for (const doc of (c.children.get(parent) || []).filter(shown)) {
       const pad = '  '.repeat(depth);
       if (isFolder(doc)) {
-        out.push(`${pad}${aliases.of(doc._id)} [pasta] ${line(doc.name, 100)}`);
+        out.push(`${pad}${aliases.of(doc._id)} [folder] ${line(doc.name, 100)}`);
         walk(doc._id, depth + 1);
       } else {
         const name = line(doc.name, 120);
@@ -114,19 +114,19 @@ export function outline(c: Collection, aliases: Aliases, { folderId, only }: Out
   };
   walk(folderId || c.id, 0);
   if (out.length === 1) {
-    out.push(c.items.size ? '(nada encontrado)' : '(vazia)');
+    out.push(c.items.size ? '(nothing found)' : '(empty)');
   }
-  out.push('', 'Ambientes:');
+  out.push('', 'Environments:');
   for (const env of c.environments) {
     const vars = Object.entries(env.data || {}).map(([k, v]) => `${k}=${cut(maskValue(k, v), 120)}`);
-    const tags = [env.parentId === c.id && 'base', env._id === c.activeEnvironmentId && 'ativo'].filter(Boolean).join(', ');
-    out.push(`${aliases.of(env._id)} ${line(env.name, 60)}${tags ? ` (${tags})` : ''}: ${vars.join('; ') || 'sem variáveis'}`);
+    const tags = [env.parentId === c.id && 'base', env._id === c.activeEnvironmentId && 'active'].filter(Boolean).join(', ');
+    out.push(`${aliases.of(env._id)} ${line(env.name, 60)}${tags ? ` (${tags})` : ''}: ${vars.join('; ') || 'no variables'}`);
   }
   return out.join('\n');
 }
 
 function describeScripts(doc: Pick<Request, 'preRequestScript' | 'afterResponseScript'>): string[] {
-  return ([['script antes do envio', doc.preRequestScript], ['script depois da resposta', doc.afterResponseScript]] as const)
+  return ([['script before sending', doc.preRequestScript], ['script after the response', doc.afterResponseScript]] as const)
     .filter(([, code]) => code?.trim())
     .map(([title, code]) => `${title}:\n${cut(maskScript(code!), 8000)}`);
 }
@@ -135,36 +135,36 @@ function describeScripts(doc: Pick<Request, 'preRequestScript' | 'afterResponseS
 export function describeFolder(doc: RequestGroup): string {
   const vars = Object.entries(doc.environment || {}).map(([k, v]) => `  ${k}=${cut(maskValue(k, v), 300)}`);
   return [
-    ...(doc.description ? [`descrição: ${line(doc.description, 500)}`] : []),
-    ...(vars.length ? ['variáveis da pasta (valem mais que as do ambiente):', ...vars] : []),
+    ...(doc.description ? [`description: ${line(doc.description, 500)}`] : []),
+    ...(vars.length ? ['folder variables (they override the environment ones):', ...vars] : []),
     ...describeScripts(doc),
-  ].join('\n') || '(pasta sem variáveis nem scripts)';
+  ].join('\n') || '(folder without variables or scripts)';
 }
 
 /** Tudo de uma requisição, menos os segredos. */
 export function describe(doc: Pick<Request, 'method' | 'url' | 'headers' | 'parameters' | 'body' | 'authentication' | 'preRequestScript' | 'afterResponseScript'> & { description?: string }): string {
-  const pair = (p: { name: string; value: string; disabled?: boolean }) => `  ${p.name}: ${cut(maskValue(p.name, p.value), 300)}${p.disabled ? ' (desligado)' : ''}`;
+  const pair = (p: { name: string; value: string; disabled?: boolean }) => `  ${p.name}: ${cut(maskValue(p.name, p.value), 300)}${p.disabled ? ' (disabled)' : ''}`;
   const out = [`${doc.method} ${maskUrl(doc.url)}`];
   if (doc.parameters?.length) {
-    out.push('parâmetros:', ...doc.parameters.map(pair));
+    out.push('parameters:', ...doc.parameters.map(pair));
   }
   if (doc.headers?.length) {
-    out.push('cabeçalhos:', ...doc.headers.map(pair));
+    out.push('headers:', ...doc.headers.map(pair));
   }
   const auth = (doc.authentication as { type?: string })?.type;
   if (auth && auth !== 'none') {
-    out.push(`autenticação: ${auth}`);
+    out.push(`authentication: ${auth}`);
   }
   if (doc.body?.mimeType) {
-    out.push(`corpo (${doc.body.mimeType}):`);
+    out.push(`body (${doc.body.mimeType}):`);
     if (doc.body.params) {
-      out.push(...doc.body.params.map(p => (p.type === 'file' ? `  ${p.name}: arquivo ${p.fileName}` : pair(p))));
+      out.push(...doc.body.params.map(p => (p.type === 'file' ? `  ${p.name}: file ${p.fileName}` : pair(p))));
     } else {
       out.push(cut(maskBody(doc.body.text || ''), 4000));
     }
   }
   if (doc.description) {
-    out.push(`descrição: ${line(doc.description, 500)}`);
+    out.push(`description: ${line(doc.description, 500)}`);
   }
   out.push(...describeScripts(doc));
   return out.join('\n');

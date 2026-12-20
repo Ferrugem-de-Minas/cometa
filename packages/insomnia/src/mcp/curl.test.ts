@@ -41,8 +41,8 @@ describe('parseCurl', () => {
   });
 
   it('recusa o que não é um cURL inteiro', () => {
-    expect(() => parseCurl('wget http://h.com')).toThrow('começar com curl');
-    expect(() => parseCurl("curl 'http://h.com")).toThrow('aspas');
+    expect(() => parseCurl('wget http://h.com')).toThrow('start with curl');
+    expect(() => parseCurl("curl 'http://h.com")).toThrow('quote');
     expect(() => parseCurl('curl -X GET')).toThrow('URL');
   });
 });

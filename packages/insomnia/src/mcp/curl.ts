@@ -73,7 +73,7 @@ function tokenize(input: string): string[] {
         }
       }
       if (i >= input.length) {
-        throw new Error('o cURL tem aspas que não fecham');
+        throw new Error('the cURL command has an unclosed quote');
       }
       word = (word ?? '') + text;
       i++;
@@ -89,7 +89,7 @@ function tokenize(input: string): string[] {
         }
       }
       if (i >= input.length) {
-        throw new Error('o cURL tem aspas que não fecham');
+        throw new Error('the cURL command has an unclosed quote');
       }
       word = (word ?? '') + text;
       i++;
@@ -135,7 +135,7 @@ const looksLikeJson = (s: string) => {
 export function parseCurl(command: string): CurlRequest {
   const tokens = tokenize(command.trim().replace(/^\$\s+/, ''));
   if (tokens[0] !== 'curl') {
-    throw new Error('o comando precisa começar com curl');
+    throw new Error('the command must start with curl');
   }
   const flags: { name: string; value: string }[] = [];
   const positional: string[] = [];
@@ -164,7 +164,7 @@ export function parseCurl(command: string): CurlRequest {
 
   let url = all('url')[0] ?? positional.shift() ?? '';
   if (!/^(https?:\/\/|\{\{)/i.test(url) && !/^(localhost|[\w-]+(\.[\w-]+)+)(:\d+)?([/?#]|$)/i.test(url)) {
-    throw new Error('O cURL não tem uma URL válida.');
+    throw new Error('the cURL command has no valid URL');
   }
   if (!/^(https?:\/\/|\{\{)/i.test(url)) {
     url = `http://${url}`;
@@ -189,7 +189,7 @@ export function parseCurl(command: string): CurlRequest {
     headers.push({ name, value: colon < 0 ? '' : line.slice(colon + 1).trim() });
   }
   if (dropped) {
-    warnings.push(`${dropped} cabeçalho(s) automáticos do navegador ficaram de fora`);
+    warnings.push(`${dropped} automatic browser header(s) were left out`);
   }
   const header = (name: string) => headers.find(h => h.name.toLowerCase() === name);
   const setDefault = (name: string, value: string) => {
@@ -202,7 +202,7 @@ export function parseCurl(command: string): CurlRequest {
   const cookies = all('cookie');
   const inline = cookies.filter(c => c.includes('='));
   if (inline.length < cookies.length) {
-    warnings.push('o arquivo de cookies (-b) não foi lido');
+    warnings.push('the cookie file (-b) was not read');
   }
   if (inline.length) {
     const current = header('cookie');
@@ -231,7 +231,7 @@ export function parseCurl(command: string): CurlRequest {
       data.push(value);
     } else if (name === 'data' || name === 'data-ascii' || name === 'data-binary') {
       if (value.startsWith('@')) {
-        warnings.push(`o corpo vem do arquivo ${value.slice(1)}, que não foi lido`);
+        warnings.push(`the body comes from the file ${value.slice(1)}, which was not read`);
       } else {
         data.push(value);
       }

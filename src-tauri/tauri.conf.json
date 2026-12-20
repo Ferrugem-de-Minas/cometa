@@ -22,7 +22,7 @@
     "publisher": "Cometa",
     "copyright": "Baseado no Insomnia (c) Kong Inc., Apache License 2.0",
     "category": "DeveloperTool",
-    "shortDescription": "Cliente de API para desktop",
+    "shortDescription": "Desktop API client",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

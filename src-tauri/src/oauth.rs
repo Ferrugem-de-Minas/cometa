@@ -29,7 +29,7 @@ pub async fn authorize_in_window(
     let app_nav = app.clone();
     let label_nav = label.clone();
     let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(parsed))
-        .title("Autorização")
+        .title(crate::i18n::tr("Autorização", "Authorization"))
         .inner_size(600.0, 760.0)
         .on_navigation(move |u| {
             let s = u.to_string();

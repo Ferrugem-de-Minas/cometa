@@ -3,6 +3,7 @@
  * `window.shell` and `window.clipboard` objects that upstream exposed from the
  * Electron preload script. Here they call Tauri commands directly.
  */
+import { tr } from '../../common/i18n';
 import { invoke } from '@tauri-apps/api/core';
 
 import { getPath } from '../env';
@@ -35,7 +36,7 @@ export function installBridge() {
     },
     openDeepLink: (url: string) => emitToRenderer('shell:open', url),
     halfSecondAfterAppStart: () => {},
-    manualUpdateCheck: () => emitToRenderer('updaterStatus', 'Cometa: atualizações manuais'),
+    manualUpdateCheck: () => emitToRenderer('updaterStatus', tr('Cometa: atualizações manuais', 'Cometa: manual updates')),
     backup: async () => (await import('./backup')).backup(),
     restoreBackup: async (version: string) => (await import('./backup')).restoreBackup(version),
     authorizeUserInWindow: (o: { url: string; urlSuccessRegex?: RegExp; urlFailureRegex?: RegExp; sessionId?: string }) =>
