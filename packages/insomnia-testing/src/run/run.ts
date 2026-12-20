@@ -38,11 +38,18 @@ const runInternal = async <TReturn, TNetworkResponse>(
   });
 
   const sources = Array.isArray(testSrc) ? testSrc : [testSrc];
-  sources.forEach(source => {
-    mocha.addFile(writeTempFile(source));
-  });
-
   try {
+    sources.forEach(source => {
+      if ('__TAURI_INTERNALS__' in globalThis) {
+        // Cometa: a webview can't `require` a file, so the source runs right here.
+        mocha.suite.emit('pre-require', globalThis, '', mocha);
+        // eslint-disable-next-line no-new-func
+        new Function(source)();
+      } else {
+        mocha.addFile(writeTempFile(source));
+      }
+    });
+
     const runner = mocha.run(() => {
       resolve(extractResult(runner));
 

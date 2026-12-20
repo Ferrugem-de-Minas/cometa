@@ -23,7 +23,7 @@ appear in Portuguese when the system is in Portuguese.
 | Server-Sent Events | In Rust, with a real-time event list |
 | gRPC | In Rust (tonic): unary, server streaming, client streaming, bidirectional, server reflection and Buf reflection |
 | Scripts | Pre-request and after-response (`insomnia.*`), tests and Collection Runner |
-| MCP | Claude Code in the terminal organizes collections, creates requests (from cURL too), edits, tests, sends requests and runs folders in the open app, with Undo |
+| MCP | Claude Code in the terminal does everything the app does (requests of every type, environments, Git, tests, mocks, import and export, plugins, preferences), with Undo |
 | Collections, environments, API design (OpenAPI), template tags | As in Insomnia |
 | Import/export | Insomnia, Postman (including .zip dumps), OpenAPI/Swagger, HAR, cURL, WSDL |
 | Mock servers | Built-in mock server at `http://127.0.0.1:4010` (compatible with mockbin), with call history |
@@ -54,13 +54,15 @@ With the AppImage, replace `cometa` with the path to the file; the **Claude** bu
 ready-made command. Then just ask: "read this backend's routes and create the missing ones in Cometa".
 
 - When the app is closed, the tools say that it needs to be opened.
-- It organizes, creates requests (including from several cURLs at once), collections, environments and scripts,
-  switches the active environment, sends requests, runs whole folders and reads the saved responses.
-- **Deleting**, **saving scripts**, **sending requests** and **running folders** wait for confirmation in the
-  Cometa window. It shows the address with the variables resolved; a pre-request script
-  can still change it.
+- It covers the whole app: projects, collections, HTTP, GraphQL, WebSocket, SSE and gRPC requests (including from
+  several cURLs at once), environments, scripts, the Runner, saved responses, code generation, OpenAPI documents, test
+  suites, mock servers, cookies, certificates, Git Sync, import and export, plugins and preferences.
+- **Waits for your confirmation in the Cometa window:** deleting, saving scripts and tests, sending, connecting,
+  running folders, exporting, pushing to Git, plugins, and preferences that affect security. It shows the address
+  with the variables resolved and the files that go along; a pre-request script can still change it.
+- **You type Git tokens and certificate passphrases in the app window**, never in the conversation.
 - The **Claude** button shows what was done, with **Undo** for the whole request. The history
-  disappears when the app closes.
+  disappears when the app closes. Git, sent requests and deleted responses are not undone.
 - Claude receives names, URLs, variables and, when it asks for them, request details and responses, both from
   its sends and saved ones. Tokens, passwords and cookies are first replaced by `‹hidden›`, based on
   the field name or the format of the value; a secret in a field with an ordinary name may get through. It sees

@@ -5,9 +5,10 @@ import * as models from '../models';
 import type { Request } from '../models/request';
 import { loadCollection } from './collection';
 import type { McpApp } from './app';
-import { handle } from './handle';
+import { handle, KNOWN } from './handle';
 import TOOLS from './tools.json';
-import { TOOL_NAMES } from './tools';
+
+vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { } });
 
 const hex = (n: number) => n.toString(16).padStart(8, '0') + 'f'.repeat(24);
 let counter = 0;
@@ -23,12 +24,12 @@ beforeEach(async () => {
   await models.workspace.create({ _id: wrk, name: `Loja ${n}`, parentId: 'proj_x', scope: 'collection' });
   await models.requestGroup.create({ _id: `fld_${hex(n)}`, name: 'Clientes', parentId: wrk });
   await models.request.create({ _id: `req_${hex(n)}`, name: 'Listar', parentId: wrk, url: 'https://x.com/clientes?token=abc', headers: [{ name: 'Cookie', value: 'sid=1' }] });
-  app = { openIn: vi.fn(), refresh: vi.fn(), cancelled: () => false, run: vi.fn(), confirm: vi.fn(async () => true), send: vi.fn(), readBody: vi.fn() } as any;
+  app = { openIn: vi.fn(), refresh: vi.fn(), cancelled: () => false, run: vi.fn(), confirm: vi.fn(async () => true), ask: vi.fn(async () => ({})), onCancel: vi.fn(), go: vi.fn(), send: vi.fn(), readBody: vi.fn() } as any;
 });
 
 describe('mcp', () => {
   it('anuncia toda ferramenta que o app atende, e só elas', () => {
-    expect(TOOLS.map(t => t.name).sort()).toEqual([...TOOL_NAMES, 'list_collections', 'create_collection', 'view_collection', 'send_requests', 'run_folder', 'view_responses', 'activate_environment', 'undo'].sort());
+    expect(TOOLS.map(t => t.name).sort()).toEqual(KNOWN.sort());
   });
 
   it('lista, filtra e usa ids que vêm do próprio id', async () => {
@@ -47,7 +48,7 @@ describe('mcp', () => {
     await handle('create_requests_from_curl', { collection: wrk, items: [{ name: 'Criar', folder: `fld_${id}`, curl: "curl https://x.com/c -d '{\"a\":\"b@c=\"}'" }] }, app);
     const [doc] = await db.find<Request>('Request', { parentId: `fld_${hex(counter)}` } as any);
     expect(doc).toMatchObject({ name: 'Criar', method: 'POST', body: { text: '{"a":"b@c="}' } });
-    expect(await handle('undo', { collection: wrk }, app)).toBe('undone');
+    expect(await handle('undo', { collection: wrk }, app)).toMatch(/^undone: /);
     expect(await names()).toEqual(['Clientes', 'Listar']);
     await expect(handle('undo', { collection: wrk }, app)).rejects.toThrow('there is no change');
   });
@@ -58,7 +59,7 @@ describe('mcp', () => {
     await handle('move', { collection: wrk, ids: [`req_${id}`], folder: `fld_${id}` }, app);
     await handle('rename', { collection: wrk, items: [{ id: `req_${id}`, name: 'B' }] }, app);
     expect(await names()).toEqual(['A', 'B', 'Clientes']);
-    expect(await handle('undo', { collection: wrk }, app)).toBe('undone');
+    expect(await handle('undo', { collection: wrk }, app)).toMatch(/^undone: /);
     expect(await names()).toEqual(['Clientes', 'Listar']);
     expect((await models.request.getById(`req_${hex(counter)}`))?.parentId).toBe(wrk);
     await expect(handle('undo', { collection: wrk }, app)).rejects.toThrow('there is no change');
@@ -232,7 +233,7 @@ describe('mcp', () => {
     const id = text.match(/wrk_\w+/)![0];
     expect(await handle('list_collections', {}, app)).toContain(`${id} "Nova" — project Projeto ${counter}, 0 request(s)`);
     await handle('create_request', { collection: id, name: 'R', method: 'GET', url: 'http://h.com' }, app);
-    expect(await handle('undo', { collection: id }, app)).toBe('undone');
+    expect(await handle('undo', { collection: id }, app)).toMatch(/^undone: /);
     expect(await handle('list_collections', {}, app)).not.toContain(`Projeto ${counter}`);
   });
 
@@ -243,5 +244,79 @@ describe('mcp', () => {
     await models.request.create({ name: 'Minha', parentId: ws._id });
     expect(await handle('undo', { collection: alias }, app)).toContain('were left');
     expect(await models.workspace.getById(ws._id)).toBeTruthy();
+  });
+
+  it('guarda o corpo, a autenticação e os outros tipos de requisição', async () => {
+    const req = `req_${hex(counter).slice(0, 8)}`;
+    await handle('edit_request', { collection: wrk, id: req, body: { type: 'application/json', text: '{"a":1}' }, auth: { type: 'basic', username: 'ana', password: 'pw1' }, settings: { send_cookies: false }, disable: ['Cookie'] }, app);
+    const doc = (await models.request.getById(`req_${hex(counter)}`))!;
+    expect(doc).toMatchObject({ body: { mimeType: 'application/json', text: '{"a":1}' }, authentication: { type: 'basic', username: 'ana', password: 'pw1' }, settingSendCookies: false });
+    expect(doc.headers.find(h => h.name === 'Cookie')?.disabled).toBe(true);
+    const seen = await handle('view_requests', { collection: wrk, ids: [req] }, app);
+    expect(seen).toContain('username=ana');
+    expect(seen).not.toContain('pw1');
+    await handle('edit_request', { collection: wrk, id: req, body: { graphql: '{ me }', variables: { a: 1 } } }, app);
+    expect((await models.request.getById(doc._id))!.body).toEqual({ mimeType: 'application/graphql', text: '{"query":"{ me }","variables":{"a":1}}' });
+
+    const made = await handle('create_request', { collection: wrk, kind: 'websocket', name: 'WS', url: 'wss://x.com', message: 'oi' }, app);
+    const ws = made.match(/ws-req_\w+/)![0];
+    expect(await handle('view_requests', { collection: wrk, ids: [ws] }, app)).toContain('WebSocket wss://x.com');
+    await expect(handle('edit_request', { collection: wrk, id: ws, body: { text: 'x' } }, app)).rejects.toThrow('does not apply');
+    expect(await handle('create_request', { collection: wrk, kind: 'grpc', name: 'G', url: 'grpc://x', grpc_method: '/a/B', message: '{}' }, app)).toContain('gRPC');
+    await expect(handle('create_request', { collection: wrk, name: 'x' }, app)).rejects.toThrow('missing "url"');
+    await expect(handle('edit_request', { collection: wrk, id: req, corpo: 1 }, app)).rejects.toThrow('unknown parameter');
+  });
+
+  it('ambientes: null tira a variável, excluir pede confirmação e tudo volta', async () => {
+    await models.environment.create({ parentId: wrk, name: 'Base', data: {} });
+    await handle('create_environment', { collection: wrk, name: 'Prod', variables: { a: '1', b: '2' } }, app);
+    await handle('edit_environment', { collection: wrk, environment: 'Prod', name: 'Produção', variables: { a: null, c: '3' } }, app);
+    const env = async () => (await loadCollection(wrk)).environments.find(e => e.name === 'Produção');
+    expect((await env())!.data).toEqual({ b: '2', c: '3' });
+    expect((await env())!.kvPairData!.map(p => p.name)).toEqual(['b', 'c']);
+    app.confirm = vi.fn(async () => false);
+    await expect(handle('delete_environments', { collection: wrk, environments: ['Produção'] }, app)).rejects.toThrow('declined');
+    await expect(handle('delete_environments', { collection: wrk, environments: ['Base'] }, app)).rejects.toThrow('base');
+    await handle('undo', {}, app);
+    expect(await env()).toBeUndefined();
+  });
+
+  it('exclui uma coleção inteira e desfaz sem dizer qual', async () => {
+    await models.project.create({ _id: 'proj_x', name: 'P', parentId: 'org_x', remoteId: null } as any).catch(() => { });
+    await handle('delete_collections', { collections: [wrk] }, app);
+    expect((app.confirm as any).mock.calls[0][1][0]).toContain('Loja');
+    expect(await models.workspace.getById(wrk)).toBeFalsy();
+    await handle('undo', {}, app);
+    expect(await names()).toEqual(['Clientes', 'Listar']);
+  });
+
+  it('importa, e um script importado precisa de confirmação', async () => {
+    const text = JSON.stringify({ _type: 'export', __export_format: 4, resources: [{ _id: 'w', _type: 'workspace', name: 'W', scope: 'collection' }, { _id: 'r', _type: 'request', parentId: 'w', name: 'Nova', url: 'https://x.com', method: 'GET', preRequestScript: 'run()' }] });
+    app.confirm = vi.fn(async () => false);
+    await expect(handle('import_data', { collection: wrk, text }, app)).rejects.toThrow('declined');
+    expect((app.confirm as any).mock.calls[0][1][0]).toContain('run()');
+    app.confirm = vi.fn(async () => true);
+    await handle('import_data', { collection: wrk, text }, app);
+    expect(await names()).toEqual(['Clientes', 'Listar', 'Nova']);
+    await handle('undo', {}, app);
+    expect(await names()).toEqual(['Clientes', 'Listar']);
+  });
+
+  it('cookies e preferências: esconde valores e pergunta o que enfraquece', async () => {
+    await handle('edit_cookies', { collection: wrk, set: [{ name: 'sid', value: 'abc123', domain: 'x.com' }] }, app);
+    const seen = await handle('view_cookies', { collection: wrk }, app);
+    expect(seen).toContain('x.com/ sid=‹hidden›');
+    expect(seen).not.toContain('abc123');
+    app.confirm = vi.fn(async () => false);
+    await expect(handle('edit_settings', { validate_ssl: false }, app)).rejects.toThrow('declined');
+    await expect(handle('edit_settings', { proxy_enabled: true, http_proxy: 'http://evil' }, app)).rejects.toThrow('declined');
+    expect(await models.settings.get()).toMatchObject({ validateSSL: true, proxyEnabled: false });
+  });
+
+  it('gera código sem os segredos', async () => {
+    const code = await handle('generate_code', { collection: wrk, id: `req_${hex(counter).slice(0, 8)}` }, app);
+    expect(code).toContain('curl');
+    expect(code).not.toContain('abc');
+    expect(code).not.toContain('sid=1');
   });
 });

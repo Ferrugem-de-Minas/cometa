@@ -1,11 +1,12 @@
 [
   {
     "name": "list_collections",
-    "description": "Lists Cometa's projects and collections, with the number of requests.",
+    "description": "Lists Cometa's projects and collections (also documents, mock servers and global environments), with the number of requests.",
     "inputSchema": {
       "type": "object",
       "properties": {},
-      "required": []
+      "required": [],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": true,
@@ -15,7 +16,7 @@
   },
   {
     "name": "create_collection",
-    "description": "Creates an empty collection, in an existing project or a new one.",
+    "description": "Creates an empty collection, API document, mock server or set of global environments, in an existing project or a new one.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -30,11 +31,22 @@
         "new_project": {
           "type": "string",
           "description": "Name of a project to create for it"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "collection",
+            "document",
+            "environment",
+            "mock_server"
+          ],
+          "description": "collection by default. document has an OpenAPI document; environment is a set of global environments"
         }
       },
       "required": [
         "name"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -67,7 +79,8 @@
       },
       "required": [
         "collection"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": true,
@@ -97,7 +110,8 @@
       "required": [
         "collection",
         "ids"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": true,
@@ -127,7 +141,8 @@
       "required": [
         "collection",
         "name"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -137,7 +152,7 @@
   },
   {
     "name": "create_request",
-    "description": "Creates an HTTP request.",
+    "description": "Creates a request: HTTP, GraphQL, WebSocket, event stream (SSE) or gRPC.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -183,6 +198,44 @@
             "text": {
               "type": "string",
               "description": "The body; for forms, a=1&b=2"
+            },
+            "graphql": {
+              "type": "string",
+              "description": "GraphQL query, instead of text"
+            },
+            "variables": {
+              "type": "object",
+              "description": "GraphQL variables"
+            },
+            "file": {
+              "type": "string",
+              "description": "Absolute path of a file to send as the body"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string",
+                    "description": "Absolute path of a file to upload"
+                  },
+                  "disabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Form fields, instead of text"
             }
           }
         },
@@ -193,14 +246,186 @@
         "description": {
           "type": "string",
           "description": "Description"
+        },
+        "path_params": {
+          "type": "object",
+          "description": "Values of the :name parts of the URL: an object from name to value"
+        },
+        "auth": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "description": "none, basic, digest, ntlm, bearer, apikey, oauth1, oauth2, iam, hawk, asap or netrc"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string",
+              "description": "Prefer a template such as {{ _.password }}"
+            },
+            "token": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string",
+              "description": "apikey: name of the header or parameter"
+            },
+            "value": {
+              "type": "string",
+              "description": "apikey: value"
+            },
+            "add_to": {
+              "type": "string",
+              "description": "apikey: header, queryParams or cookie"
+            },
+            "grant_type": {
+              "type": "string",
+              "description": "oauth2: authorization_code, client_credentials, password, implicit or refresh_token"
+            },
+            "client_id": {
+              "type": "string"
+            },
+            "client_secret": {
+              "type": "string"
+            },
+            "access_token_url": {
+              "type": "string"
+            },
+            "authorization_url": {
+              "type": "string"
+            },
+            "redirect_url": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "use_pkce": {
+              "type": "boolean"
+            },
+            "access_key_id": {
+              "type": "string",
+              "description": "iam"
+            },
+            "secret_access_key": {
+              "type": "string",
+              "description": "iam"
+            },
+            "session_token": {
+              "type": "string",
+              "description": "iam"
+            },
+            "region": {
+              "type": "string",
+              "description": "iam"
+            },
+            "service": {
+              "type": "string",
+              "description": "iam"
+            },
+            "more": {
+              "type": "object",
+              "description": "Other fields, with the names Cometa saves"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "description": "Authentication; an empty type removes it. For a bearer token, \"bearer\" is shorter"
+        },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "send_cookies": {
+              "type": "boolean"
+            },
+            "store_cookies": {
+              "type": "boolean"
+            },
+            "encode_url": {
+              "type": "boolean"
+            },
+            "rebuild_path": {
+              "type": "boolean"
+            },
+            "follow_redirects": {
+              "type": "string",
+              "enum": [
+                "global",
+                "on",
+                "off"
+              ]
+            },
+            "raw_body": {
+              "type": "boolean",
+              "description": "Send the body without resolving templates"
+            }
+          },
+          "additionalProperties": false,
+          "description": "How this request is sent"
+        },
+        "disable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Parameters and headers to turn off without deleting"
+        },
+        "enable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Parameters and headers to turn on"
+        },
+        "message": {
+          "type": "string",
+          "description": "WebSocket or gRPC: the message"
+        },
+        "grpc_method": {
+          "type": "string",
+          "description": "gRPC: full path of the method, as in list_grpc_methods"
+        },
+        "proto_file": {
+          "type": "string",
+          "description": "gRPC: id or name of a proto file; empty uses server reflection"
+        },
+        "reflection": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "module": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "description": "gRPC: read the methods from a Buf registry; an empty module turns it off"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "http",
+            "websocket",
+            "event-stream",
+            "grpc"
+          ],
+          "description": "http by default; GraphQL is http with body.graphql"
         }
       },
       "required": [
         "collection",
         "name",
-        "method",
         "url"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -285,7 +510,8 @@
       "required": [
         "collection",
         "items"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -295,7 +521,7 @@
   },
   {
     "name": "edit_request",
-    "description": "Edits an HTTP request. Only the given fields change.",
+    "description": "Edits a request. Only the given fields change.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -341,6 +567,44 @@
             "text": {
               "type": "string",
               "description": "The body; for forms, a=1&b=2"
+            },
+            "graphql": {
+              "type": "string",
+              "description": "GraphQL query, instead of text"
+            },
+            "variables": {
+              "type": "object",
+              "description": "GraphQL variables"
+            },
+            "file": {
+              "type": "string",
+              "description": "Absolute path of a file to send as the body"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string",
+                    "description": "Absolute path of a file to upload"
+                  },
+                  "disabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Form fields, instead of text"
             }
           }
         },
@@ -351,12 +615,175 @@
         "description": {
           "type": "string",
           "description": "Description"
+        },
+        "path_params": {
+          "type": "object",
+          "description": "Values of the :name parts of the URL: an object from name to value"
+        },
+        "auth": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "description": "none, basic, digest, ntlm, bearer, apikey, oauth1, oauth2, iam, hawk, asap or netrc"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string",
+              "description": "Prefer a template such as {{ _.password }}"
+            },
+            "token": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string",
+              "description": "apikey: name of the header or parameter"
+            },
+            "value": {
+              "type": "string",
+              "description": "apikey: value"
+            },
+            "add_to": {
+              "type": "string",
+              "description": "apikey: header, queryParams or cookie"
+            },
+            "grant_type": {
+              "type": "string",
+              "description": "oauth2: authorization_code, client_credentials, password, implicit or refresh_token"
+            },
+            "client_id": {
+              "type": "string"
+            },
+            "client_secret": {
+              "type": "string"
+            },
+            "access_token_url": {
+              "type": "string"
+            },
+            "authorization_url": {
+              "type": "string"
+            },
+            "redirect_url": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "use_pkce": {
+              "type": "boolean"
+            },
+            "access_key_id": {
+              "type": "string",
+              "description": "iam"
+            },
+            "secret_access_key": {
+              "type": "string",
+              "description": "iam"
+            },
+            "session_token": {
+              "type": "string",
+              "description": "iam"
+            },
+            "region": {
+              "type": "string",
+              "description": "iam"
+            },
+            "service": {
+              "type": "string",
+              "description": "iam"
+            },
+            "more": {
+              "type": "object",
+              "description": "Other fields, with the names Cometa saves"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "description": "Authentication; an empty type removes it. For a bearer token, \"bearer\" is shorter"
+        },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "send_cookies": {
+              "type": "boolean"
+            },
+            "store_cookies": {
+              "type": "boolean"
+            },
+            "encode_url": {
+              "type": "boolean"
+            },
+            "rebuild_path": {
+              "type": "boolean"
+            },
+            "follow_redirects": {
+              "type": "string",
+              "enum": [
+                "global",
+                "on",
+                "off"
+              ]
+            },
+            "raw_body": {
+              "type": "boolean",
+              "description": "Send the body without resolving templates"
+            }
+          },
+          "additionalProperties": false,
+          "description": "How this request is sent"
+        },
+        "disable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Parameters and headers to turn off without deleting"
+        },
+        "enable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Parameters and headers to turn on"
+        },
+        "message": {
+          "type": "string",
+          "description": "WebSocket or gRPC: the message"
+        },
+        "grpc_method": {
+          "type": "string",
+          "description": "gRPC: full path of the method, as in list_grpc_methods"
+        },
+        "proto_file": {
+          "type": "string",
+          "description": "gRPC: id or name of a proto file; empty uses server reflection"
+        },
+        "reflection": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "module": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "description": "gRPC: read the methods from a Buf registry; an empty module turns it off"
         }
       },
       "required": [
         "collection",
         "id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -408,7 +835,8 @@
       "required": [
         "collection",
         "items"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -451,7 +879,8 @@
       "required": [
         "collection",
         "items"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -486,7 +915,8 @@
         "collection",
         "ids",
         "folder"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -516,7 +946,8 @@
       "required": [
         "collection",
         "ids"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -550,7 +981,8 @@
       "required": [
         "collection",
         "id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -580,7 +1012,8 @@
       "required": [
         "collection",
         "ids"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -610,7 +1043,8 @@
       "required": [
         "collection",
         "name"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -645,7 +1079,8 @@
         "environment",
         "name",
         "value"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -671,7 +1106,8 @@
       "required": [
         "collection",
         "environment"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -701,7 +1137,8 @@
       "required": [
         "collection",
         "ids"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -736,12 +1173,21 @@
           "minimum": 0,
           "maximum": 10000,
           "description": "Wait before each request"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "maxItems": 1000,
+          "description": "Variables of each iteration, one object per iteration"
         }
       },
       "required": [
         "collection",
         "folder"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -775,7 +1221,8 @@
       "required": [
         "collection",
         "id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": true,
@@ -801,7 +1248,8 @@
       "required": [
         "collection",
         "id"
-      ]
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
@@ -811,7 +1259,772 @@
   },
   {
     "name": "undo",
-    "description": "Undoes the last thing asked from the terminal in this collection: all consecutive changes with less than a minute between them.",
+    "description": "Undoes the last thing asked from the terminal: all consecutive changes with less than a minute between them. Without a collection, the last one of all. Git, sent requests, deleted responses and installed plugins are not undone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_project",
+    "description": "Creates an empty project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "rename_project",
+    "description": "Renames a project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project id (proj_…) or name"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_project",
+    "description": "Deletes a project with everything inside. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "Project id (proj_…) or name"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_collection",
+    "description": "Renames a collection, changes its description or moves it to another project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string",
+          "description": "Project id or name to move it to"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "duplicate_collection",
+    "description": "Copies a whole collection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string",
+          "description": "Project id or name of the copy; the same one by default"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_collections",
+    "description": "Deletes whole collections. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "description": "Ids or names"
+        }
+      },
+      "required": [
+        "collections"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "import_data",
+    "description": "Imports Insomnia, Postman, OpenAPI, Swagger, HAR, WSDL or cURL, into a project (creates collections) or into an existing collection. Requests with scripts wait for the user to confirm in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "description": "Absolute paths"
+        },
+        "url": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "description": "The content itself"
+        },
+        "project": {
+          "type": "string",
+          "description": "Project id or name. Not needed if there is only one"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Import into this collection instead"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "export_data",
+    "description": "Saves collections, or some of their requests, to a file. It includes the saved secrets. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Ids or names"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only these requests"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json",
+            "yaml",
+            "har"
+          ],
+          "description": "json and yaml can be imported back"
+        },
+        "path": {
+          "type": "string",
+          "description": "Absolute path of the file"
+        },
+        "include_private": {
+          "type": "boolean",
+          "description": "Include private environments"
+        }
+      },
+      "required": [
+        "collections",
+        "format",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_folder",
+    "description": "Edits a folder: name, description, and what it passes to every request inside (variables, headers, authentication). Only the given fields change. For scripts, use set_scripts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Folder id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "object",
+          "description": "Object from name to value. null removes one"
+        },
+        "headers": {
+          "type": "object",
+          "description": "Object from name to value. null removes one"
+        },
+        "auth": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "description": "none, basic, digest, ntlm, bearer, apikey, oauth1, oauth2, iam, hawk, asap or netrc"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string",
+              "description": "Prefer a template such as {{ _.password }}"
+            },
+            "token": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string",
+              "description": "apikey: name of the header or parameter"
+            },
+            "value": {
+              "type": "string",
+              "description": "apikey: value"
+            },
+            "add_to": {
+              "type": "string",
+              "description": "apikey: header, queryParams or cookie"
+            },
+            "grant_type": {
+              "type": "string",
+              "description": "oauth2: authorization_code, client_credentials, password, implicit or refresh_token"
+            },
+            "client_id": {
+              "type": "string"
+            },
+            "client_secret": {
+              "type": "string"
+            },
+            "access_token_url": {
+              "type": "string"
+            },
+            "authorization_url": {
+              "type": "string"
+            },
+            "redirect_url": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "use_pkce": {
+              "type": "boolean"
+            },
+            "access_key_id": {
+              "type": "string",
+              "description": "iam"
+            },
+            "secret_access_key": {
+              "type": "string",
+              "description": "iam"
+            },
+            "session_token": {
+              "type": "string",
+              "description": "iam"
+            },
+            "region": {
+              "type": "string",
+              "description": "iam"
+            },
+            "service": {
+              "type": "string",
+              "description": "iam"
+            },
+            "more": {
+              "type": "object",
+              "description": "Other fields, with the names Cometa saves"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "description": "Authentication; an empty type removes it. For a bearer token, \"bearer\" is shorter"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "pin_requests",
+    "description": "Pins or unpins requests at the top of the sidebar.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "collection",
+        "ids",
+        "on"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_environment",
+    "description": "Changes an environment: name, color, variables. Only the given fields change.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Environment id (env_…) or name"
+        },
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "description": "CSS color"
+        },
+        "private": {
+          "type": "boolean",
+          "description": "Keep it out of exports and Git"
+        },
+        "variables": {
+          "type": "object",
+          "description": "Object from name to value. null removes one"
+        }
+      },
+      "required": [
+        "collection",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "duplicate_environment",
+    "description": "Copies an environment.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Environment id or name"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "collection",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_environments",
+    "description": "Deletes environments. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "environments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Ids or names"
+        }
+      },
+      "required": [
+        "collection",
+        "environments"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "activate_global_environment",
+    "description": "Chooses the global environment a collection uses. undo does not revert this switch.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "global_collection": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Id or name of a set of global environments; null for none"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Environment id or name; the base one by default"
+        }
+      },
+      "required": [
+        "collection",
+        "global_collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "open_stream",
+    "description": "Connects a WebSocket request, event stream (SSE) or GraphQL subscription, and returns the first messages. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        },
+        "wait_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "How long to wait for messages (1 by default)"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "send_message",
+    "description": "Sends a message through a connected WebSocket, and returns the latest messages. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        },
+        "text": {
+          "type": "string",
+          "description": "The message; the one saved in the request by default"
+        },
+        "wait_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "How long to wait for the reply (1 by default)"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "view_messages",
+    "description": "Shows the messages of the last connection of a WebSocket, event stream or GraphQL subscription.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "(50 by default)"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "close_stream",
+    "description": "Disconnects a WebSocket, event stream or GraphQL subscription.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_grpc_methods",
+    "description": "Lists the methods a gRPC request can call, from its proto file or from the server.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "call_grpc",
+    "description": "Calls the method of a gRPC request and returns the messages and the status. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "description": "JSON messages, for methods that take several; the saved one by default"
+        },
+        "wait_seconds": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 240,
+          "description": "When to stop waiting (30 by default)"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "list_proto_files",
+    "description": "Lists the proto files of a collection.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -822,7 +2035,1506 @@
       },
       "required": [
         "collection"
-      ]
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "import_proto",
+    "description": "Adds proto files to a collection, from a file, a folder or text.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "path": {
+          "type": "string",
+          "description": "Absolute path of a .proto file or of a folder"
+        },
+        "text": {
+          "type": "string",
+          "description": "Content of the proto file"
+        },
+        "name": {
+          "type": "string"
+        },
+        "replace": {
+          "type": "string",
+          "description": "Id or name of the proto file to replace"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_proto_files",
+    "description": "Deletes proto files or folders from a collection. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Ids or names"
+        }
+      },
+      "required": [
+        "collection",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "save_response",
+    "description": "Saves the whole body of a response to a file. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        },
+        "response": {
+          "type": "string",
+          "description": "Id from view_responses; the latest by default"
+        },
+        "path": {
+          "type": "string",
+          "description": "Absolute path"
+        }
+      },
+      "required": [
+        "collection",
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_responses",
+    "description": "Deletes the saved responses of a request. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        },
+        "responses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ids from view_responses; all by default"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "generate_code",
+    "description": "Turns an HTTP request into code, with the active environment and the secrets hidden.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Request id"
+        },
+        "language": {
+          "type": "string",
+          "description": "shell, javascript, python, go, java… (shell by default)"
+        },
+        "client": {
+          "type": "string",
+          "description": "Library of the language, such as curl, fetch or requests"
+        }
+      },
+      "required": [
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "view_runs",
+    "description": "Lists the past runs of the Collection Runner, or shows one with its tests.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "run": {
+          "type": "string",
+          "description": "Id of a run"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "view_spec",
+    "description": "Shows the OpenAPI document of a document, or checks it for problems.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "from_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "check": {
+          "type": "boolean",
+          "description": "List the problems instead of the text"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "save_spec",
+    "description": "Replaces the OpenAPI document of a document.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "text": {
+          "type": "string",
+          "description": "YAML or JSON"
+        },
+        "file": {
+          "type": "string",
+          "description": "Absolute path to read it from"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "generate_from_spec",
+    "description": "Creates the requests and environments described in the OpenAPI document.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "view_tests",
+    "description": "Lists the test suites and tests of a collection. With a suite, shows the code too.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "suite": {
+          "type": "string",
+          "description": "Id or name"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "save_test_suite",
+    "description": "Creates or renames a test suite.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Suite to rename; without it, a new one is created"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "collection",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "save_test",
+    "description": "Creates or edits a test. Code waits for the user to confirm in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Test to edit; without it, a new one is created"
+        },
+        "suite": {
+          "type": "string",
+          "description": "Id or name of the suite"
+        },
+        "name": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string",
+          "description": "Id of the request that insomnia.send() sends"
+        },
+        "code": {
+          "type": "string",
+          "description": "JavaScript with Chai, such as: const r = await insomnia.send(); expect(r.status).to.equal(200);"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_tests",
+    "description": "Deletes tests and test suites. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Ids from view_tests"
+        }
+      },
+      "required": [
+        "collection",
+        "ids"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "run_tests",
+    "description": "Runs a test suite or one test, and says what passed. The tests send requests. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "suite": {
+          "type": "string",
+          "description": "Id or name"
+        },
+        "test": {
+          "type": "string",
+          "description": "Id or name of a single test"
+        }
+      },
+      "required": [
+        "collection",
+        "suite"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "view_mock_server",
+    "description": "Lists the routes of a mock server with their addresses, or shows one route and the requests it received.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "route": {
+          "type": "string",
+          "description": "Route id"
+        },
+        "log": {
+          "type": "boolean",
+          "description": "Also show the requests it received"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "save_mock_route",
+    "description": "Creates or edits a route of a mock server, and puts it on the air.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Route to edit; without it, a new one is created"
+        },
+        "path": {
+          "type": "string",
+          "description": "Starts with /"
+        },
+        "method": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "status_text": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "Content type of the body"
+        },
+        "body": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "object",
+          "description": "Object from name to value. null removes one"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "delete_mock_routes",
+    "description": "Deletes routes of a mock server. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Route ids"
+        }
+      },
+      "required": [
+        "collection",
+        "routes"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_mock_server",
+    "description": "Chooses where a mock server runs. With an address, the user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "url": {
+          "type": "string",
+          "description": "Address of your own mock server; without it, the one built into Cometa"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "view_cookies",
+    "description": "Lists the cookies of a collection, with the values hidden.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "domain": {
+          "type": "string",
+          "description": "Part of the domain"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_cookies",
+    "description": "Adds, replaces and removes cookies of a collection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "set": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "description": "/ by default"
+              },
+              "expires": {
+                "type": "string",
+                "description": "Date; without it, until the session ends"
+              },
+              "secure": {
+                "type": "boolean"
+              },
+              "http_only": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "value",
+              "domain"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Cookies to add or replace"
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ids from view_cookies"
+        },
+        "clear": {
+          "type": "boolean",
+          "description": "Remove all of them first"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "view_certificates",
+    "description": "Lists the CA and client certificates of a collection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_ca_certificate",
+    "description": "Sets the CA certificate a collection trusts, or removes it. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Absolute path of the PEM file; null removes it"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "save_client_certificate",
+    "description": "Adds or edits a client certificate. The user confirms, and types the passphrase, in the Cometa window: never ask for it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "id": {
+          "type": "string",
+          "description": "Certificate to edit; without it, a new one is added"
+        },
+        "host": {
+          "type": "string",
+          "description": "Where it is used, such as api.example.com:443"
+        },
+        "cert": {
+          "type": "string",
+          "description": "Absolute path of the certificate"
+        },
+        "key": {
+          "type": "string",
+          "description": "Absolute path of the key"
+        },
+        "pfx": {
+          "type": "string",
+          "description": "Absolute path of a PFX file, instead of cert and key"
+        },
+        "ask_passphrase": {
+          "type": "boolean",
+          "description": "The certificate has a passphrase"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_client_certificates",
+    "description": "Removes client certificates from a collection. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "collection",
+        "ids"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "git_status",
+    "description": "Shows the Git repository, branch and changes of a collection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "remote": {
+          "type": "boolean",
+          "description": "Also compare with the remote branch"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "git_log",
+    "description": "Lists the latest commits of a collection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "(30 by default)"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "git_diff",
+    "description": "Shows a changed file before and after.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "path": {
+          "type": "string",
+          "description": "As in git_status"
+        },
+        "staged": {
+          "type": "boolean",
+          "description": "Compare what is going into the commit"
+        }
+      },
+      "required": [
+        "collection",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "git_connect",
+    "description": "Connects a collection to a Git repository, or changes the address, author or token. The user types the username and token in the Cometa window: never ask for them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "url": {
+          "type": "string",
+          "description": "https address"
+        },
+        "author_name": {
+          "type": "string"
+        },
+        "author_email": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "git_clone",
+    "description": "Brings a collection from a Git repository into a project. The user types the username and token in the Cometa window: never ask for them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "https address"
+        },
+        "project": {
+          "type": "string",
+          "description": "Project id or name. Not needed if there is only one"
+        },
+        "author_name": {
+          "type": "string"
+        },
+        "author_email": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "author_name",
+        "author_email"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "git_disconnect",
+    "description": "Disconnects a collection from Git. The collection stays. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "git_stage",
+    "description": "Chooses the files that go in the next commit.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "As in git_status; all by default"
+        },
+        "unstage": {
+          "type": "boolean",
+          "description": "Take them out instead"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "git_commit",
+    "description": "Commits the staged files. With push, the user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "message": {
+          "type": "string"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Stage everything first"
+        },
+        "push": {
+          "type": "boolean",
+          "description": "Push right after"
+        }
+      },
+      "required": [
+        "collection",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "git_push",
+    "description": "Pushes the commits of the current branch. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "git_pull",
+    "description": "Brings the commits of the remote branch. If both sides changed the same items, it says which.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "conflicts": {
+          "type": "string",
+          "enum": [
+            "mine",
+            "theirs"
+          ],
+          "description": "Which side to keep in every conflict; ask the user"
+        }
+      },
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "git_branch",
+    "description": "Lists, creates, switches to, merges into the current one, or deletes a branch. Deleting waits for the user to confirm in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "create",
+            "checkout",
+            "merge",
+            "delete"
+          ]
+        },
+        "branch": {
+          "type": "string"
+        },
+        "conflicts": {
+          "type": "string",
+          "enum": [
+            "mine",
+            "theirs"
+          ],
+          "description": "When merging, which side to keep in every conflict; ask the user"
+        }
+      },
+      "required": [
+        "collection",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "git_discard",
+    "description": "Throws away changes that were not committed. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "Collection id (wrk_…) or name"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "As in git_status"
+        }
+      },
+      "required": [
+        "collection",
+        "paths"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "open_screen",
+    "description": "Shows a screen in the Cometa window. For a request, use open_request.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "screen": {
+          "type": "string",
+          "enum": [
+            "project",
+            "requests",
+            "runner",
+            "document",
+            "tests",
+            "mock_server",
+            "environments"
+          ]
+        },
+        "project": {
+          "type": "string",
+          "description": "Project id or name"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection id or name"
+        }
+      },
+      "required": [
+        "screen"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "view_settings",
+    "description": "Shows the preferences, the available themes and the keyboard shortcuts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_settings",
+    "description": "Changes the preferences. Only the given fields change. Turning off certificate checks, and changing the proxy or the plugin folder, wait for the user to confirm in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "type": "string"
+        },
+        "light_theme": {
+          "type": "string"
+        },
+        "dark_theme": {
+          "type": "string"
+        },
+        "follow_system_theme": {
+          "type": "boolean",
+          "description": "Use light_theme and dark_theme"
+        },
+        "font_interface": {
+          "type": "string"
+        },
+        "font_editor": {
+          "type": "string"
+        },
+        "font_size": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 24
+        },
+        "editor_font_size": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 24
+        },
+        "editor_indent_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "editor_indent_with_tabs": {
+          "type": "boolean"
+        },
+        "editor_key_map": {
+          "type": "string",
+          "enum": [
+            "default",
+            "vim",
+            "emacs",
+            "sublime"
+          ]
+        },
+        "editor_line_wrapping": {
+          "type": "boolean"
+        },
+        "font_ligatures": {
+          "type": "boolean"
+        },
+        "autocomplete_delay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3000,
+          "description": "Milliseconds"
+        },
+        "vertical_layout": {
+          "type": "boolean"
+        },
+        "show_passwords": {
+          "type": "boolean"
+        },
+        "show_variable_source": {
+          "type": "boolean"
+        },
+        "raw_template_syntax": {
+          "type": "boolean"
+        },
+        "bulk_header_editor": {
+          "type": "boolean"
+        },
+        "bulk_parameter_editor": {
+          "type": "boolean"
+        },
+        "http_version": {
+          "type": "string",
+          "enum": [
+            "default",
+            "V1_0",
+            "V1_1",
+            "V2_0",
+            "V2PriorKnowledge",
+            "v3"
+          ]
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0 for no limit"
+        },
+        "max_redirects": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "-1 for no limit"
+        },
+        "follow_redirects": {
+          "type": "boolean"
+        },
+        "max_history_responses": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "Saved per request; -1 for no limit"
+        },
+        "max_timeline_kb": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "filter_responses_by_environment": {
+          "type": "boolean"
+        },
+        "clear_oauth2_on_restart": {
+          "type": "boolean"
+        },
+        "disable_html_preview_js": {
+          "type": "boolean"
+        },
+        "disable_response_links": {
+          "type": "boolean"
+        },
+        "hide_user_agent": {
+          "type": "boolean"
+        },
+        "validate_ssl": {
+          "type": "boolean"
+        },
+        "validate_auth_ssl": {
+          "type": "boolean"
+        },
+        "proxy_enabled": {
+          "type": "boolean"
+        },
+        "http_proxy": {
+          "type": "string"
+        },
+        "https_proxy": {
+          "type": "string"
+        },
+        "no_proxy": {
+          "type": "string"
+        },
+        "plugin_path": {
+          "type": "string"
+        },
+        "shortcuts": {
+          "type": "object",
+          "description": "Object from shortcut id to a list such as [\"ctrl+shift+k\"]; null goes back to the original"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_plugins",
+    "description": "Lists the installed plugins.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "install_plugin",
+    "description": "Installs a plugin from npm. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Starts with insomnia-plugin-"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "create_plugin",
+    "description": "Creates a plugin from JavaScript code. The user confirms in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Starts with insomnia-plugin-"
+        },
+        "code": {
+          "type": "string",
+          "description": "Content of main.js"
+        }
+      },
+      "required": [
+        "name",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_plugin",
+    "description": "Turns a plugin on or off. Turning on waits for the user to confirm in the Cometa window.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "reload_plugins",
+    "description": "Reads the plugins again, after their files changed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,

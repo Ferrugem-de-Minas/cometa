@@ -23,7 +23,7 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 | Server-Sent Events | Em Rust, com a lista de eventos em tempo real |
 | gRPC | Em Rust (tonic): unário, stream do servidor, stream do cliente, bidirecional, reflexão do servidor e Buf reflection |
 | Scripts | Pre-request e after-response (`insomnia.*`), testes e Collection Runner |
-| MCP | O Claude Code do terminal organiza coleções, cria rotas (inclusive de cURL), edita, testa, envia requisições e roda pastas no app aberto, com "Desfazer" |
+| MCP | O Claude Code do terminal faz tudo o que o app faz (rotas de todos os tipos, ambientes, Git, testes, mocks, importação e exportação, plugins, preferências), com "Desfazer" |
 | Coleções, ambientes, design de API (OpenAPI), template tags | Como no Insomnia |
 | Importação/exportação | Insomnia, Postman (inclusive dump .zip), OpenAPI/Swagger, HAR, cURL, WSDL |
 | Mock servers | Servidor de mocks embutido em `http://127.0.0.1:4010` (compatível com o mockbin), com histórico de chamadas |
@@ -54,13 +54,15 @@ No AppImage, troque `cometa` pelo caminho do arquivo; o botão **Claude**, no to
 pronto. Depois é só pedir: "leia as rotas deste backend e crie no Cometa as que faltam".
 
 - Com o app fechado, as ferramentas avisam que é preciso abri-lo.
-- Ele organiza, cria rotas (inclusive de vários cURLs de uma vez), coleções, ambientes e scripts,
-  troca o ambiente ativo, envia rotas, roda pastas inteiras e lê as respostas já guardadas.
-- **Excluir**, **salvar scripts**, **enviar requisições** e **rodar pastas** esperam a confirmação na
-  janela do Cometa. Ela mostra o endereço com as variáveis resolvidas; um script de antes do envio
-  ainda pode trocá-lo.
+- Ele cobre o app inteiro: projetos, coleções, rotas HTTP, GraphQL, WebSocket, SSE e gRPC (inclusive de vários cURLs
+  de uma vez), ambientes, scripts, Runner, respostas guardadas, geração de código, documentos OpenAPI, suítes de teste,
+  mocks, cookies, certificados, Git Sync, importação e exportação, plugins e preferências.
+- **Espera a sua confirmação na janela do Cometa:** excluir, salvar scripts e testes, enviar, conectar, rodar pastas,
+  exportar, enviar para o Git, plugins e preferências que afetam a segurança. Ela mostra o endereço com as variáveis
+  resolvidas e os arquivos que vão junto; um script de antes do envio ainda pode trocá-lo.
+- **Tokens do Git e senhas de certificado são digitados na janela do app**, nunca na conversa.
 - O botão **Claude** mostra o que foi feito, com **Desfazer** para o pedido inteiro. O histórico
-  some ao fechar o app.
+  some ao fechar o app. Git, requisições enviadas e respostas excluídas não são desfeitos.
 - O Claude recebe nomes, URLs, variáveis e, quando pede, os detalhes das rotas e as respostas, as dos
   envios e as guardadas. Tokens, senhas e cookies viram `‹hidden›` antes, pelo nome do campo ou pelo formato do
   valor; um segredo num campo de nome comum pode passar. O que você escrever no terminal,

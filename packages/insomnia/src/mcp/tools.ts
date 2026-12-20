@@ -7,8 +7,11 @@ import { database as db } from '../common/database';
 import * as models from '../models';
 import { type Environment, EnvironmentKvPairDataType, EnvironmentType } from '../models/environment';
 import type { Request, RequestBody, RequestHeader, RequestParameter } from '../models/request';
+import type { GrpcRequest } from '../models/grpc-request';
 import type { RequestGroup } from '../models/request-group';
-import { type Aliases, type Collection, describe, describeFolder, isFolder, isHttp, type Item } from './collection';
+import type { WebSocketRequest } from '../models/websocket-request';
+import type { McpApp } from './app';
+import { type Aliases, type Collection, describe, describeFolder, describeOther, isFolder, isHttp, type Item } from './collection';
 import { parseCurl } from './curl';
 import type { Journal } from './journal';
 import { HIDDEN } from './secrets';
@@ -26,11 +29,12 @@ export interface ToolContext {
   journal: Journal;
   confirm: (title: string, items: string[], yes: string) => Promise<boolean>;
   open: (requestId: string) => void;
+  app: McpApp;
 }
 
 const MAX_CURLS = 50;
 
-const fail = (message: string): never => {
+export const fail = (message: string): never => {
   throw new Error(message);
 };
 
@@ -49,12 +53,12 @@ const str = (value: unknown, field: string): string =>
 const list = (value: unknown, field: string): any[] =>
   Array.isArray(value) && value.length ? value : fail(`"${field}" must be a non-empty list`);
 
-function item(c: Collection, ctx: ToolContext, alias: unknown): Item {
+export function item(c: Collection, ctx: ToolContext, alias: unknown): Item {
   const id = ctx.aliases.id(String(alias));
   return (id && c.items.get(id)) || fail(`there is no "${alias}" in this collection`);
 }
 
-function folderId(c: Collection, ctx: ToolContext, alias: unknown): string {
+export function folderId(c: Collection, ctx: ToolContext, alias: unknown): string {
   if (alias === undefined || alias === null || alias === '' || alias === 'root') {
     return c.id;
   }
@@ -63,13 +67,13 @@ function folderId(c: Collection, ctx: ToolContext, alias: unknown): string {
 }
 
 /** Um valor novo no fim da pasta. */
-function lastKey(c: Collection, parentId: string) {
+export function lastKey(c: Collection, parentId: string) {
   const siblings = c.children.get(parentId) || [];
   return siblings.length ? siblings[siblings.length - 1].metaSortKey + 100 : -1 * Date.now();
 }
 
 /** Junta {nome: valor} com o que já existe; null tira. */
-function merge<T extends { name: string; value: string }>(current: T[], patch: unknown, sameCase: boolean): T[] {
+export function merge<T extends { name: string; value: string }>(current: T[], patch: unknown, sameCase: boolean): T[] {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
     return fail('params and headers are objects {name: value}');
   }
@@ -88,7 +92,53 @@ function merge<T extends { name: string; value: string }>(current: T[], patch: u
   return out;
 }
 
-function requestPatch(args: Record<string, any>, base: { headers: RequestHeader[]; parameters: RequestParameter[]; body: RequestBody }): Partial<Request> {
+const SETTINGS = {
+  send_cookies: 'settingSendCookies', store_cookies: 'settingStoreCookies', encode_url: 'settingEncodeUrl', rebuild_path: 'settingRebuildPath', follow_redirects: 'settingFollowRedirects', raw_body: 'settingDisableRenderRequestBody',
+};
+
+/** Liga ou desliga um parâmetro ou cabeçalho, sem apagar. */
+function toggle(patch: Partial<Request>, base: { headers: RequestHeader[]; parameters: RequestParameter[] }, name: string, disabled: boolean) {
+  const same = (p: { name: string }) => p.name.toLowerCase() === name.toLowerCase();
+  const parameters = patch.parameters || base.parameters;
+  const headers = patch.headers || base.headers;
+  if (!parameters.some(same) && !headers.some(same)) {
+    fail(`there is no parameter or header "${name}"`);
+  }
+  patch.parameters = parameters.map(p => (same(p) ? { ...p, disabled } : p));
+  patch.headers = headers.map(p => (same(p) ? { ...p, disabled } : p));
+}
+
+const FORMS = ['application/x-www-form-urlencoded', 'multipart/form-data'];
+
+function body(value: Record<string, any>, current?: string | null): RequestBody {
+  if (value.file) {
+    return { mimeType: value.type || 'application/octet-stream', fileName: absolute(value.file) };
+  }
+  if (value.graphql) {
+    return { mimeType: 'application/graphql', text: JSON.stringify({ query: value.graphql, ...(value.variables ? { variables: value.variables } : {}) }) };
+  }
+  const mimeType = value.type || (value.fields ? (value.fields.some((f: any) => f.file) ? FORMS[1] : FORMS.find(f => f === current) || FORMS[0]) : current) || 'application/json';
+  if (value.fields) {
+    return { mimeType, params: value.fields.map((f: any) => ({ name: f.name, value: f.value ?? '', ...(f.file ? { type: 'file', fileName: absolute(f.file) } : {}), ...(f.disabled ? { disabled: true } : {}) })) };
+  }
+  if (FORMS.includes(mimeType)) {
+    return { mimeType, params: [...new URLSearchParams(String(value.text ?? ''))].map(([name, v]) => ({ name, value: v })) };
+  }
+  return { mimeType, text: String(value.text ?? '') };
+}
+
+export const absolute = (file: string) => (/^(\/|[a-z]:[\\/]|\\\\)/i.test(file) ? file : fail(`"${file}" must be an absolute path`));
+
+/** Os nomes daqui são os que o app guarda, escritos como nas outras ferramentas. */
+export function authentication(auth: Record<string, any>): any {
+  const { type, ...fields } = auth;
+  const camel: Record<string, string> = { add_to: 'addTo', grant_type: 'grantType', client_id: 'clientId', client_secret: 'clientSecret', access_token_url: 'accessTokenUrl', authorization_url: 'authorizationUrl', redirect_url: 'redirectUrl', use_pkce: 'usePkce', access_key_id: 'accessKeyId', secret_access_key: 'secretAccessKey', session_token: 'sessionToken' };
+  const rest = Object.fromEntries(Object.entries(fields.more || {}));
+  delete fields.more;
+  return { type, ...rest, ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [camel[k] || k, v])) };
+}
+
+export function requestPatch(args: Record<string, any>, base: { headers: RequestHeader[]; parameters: RequestParameter[]; pathParameters?: { name: string; value: string }[]; body: RequestBody }): Partial<Request> {
   const patch: Partial<Request> = {};
   if (args.name !== undefined) {
     patch.name = str(args.name, 'name');
@@ -108,22 +158,31 @@ function requestPatch(args: Record<string, any>, base: { headers: RequestHeader[
   if (args.headers) {
     patch.headers = merge(base.headers, args.headers, false);
   }
+  if (args.path_params) {
+    patch.pathParameters = merge(base.pathParameters || [], args.path_params, true);
+  }
+  for (const name of args.disable || []) {
+    toggle(patch, base, name, true);
+  }
+  for (const name of args.enable || []) {
+    toggle(patch, base, name, false);
+  }
   if (args.body !== undefined) {
-    const text = typeof args.body?.texto === 'object' ? JSON.stringify(args.body.texto, null, 2) : args.body?.texto;
-    const mimeType = args.body?.tipo || base.body.mimeType || 'application/json';
-    if (args.body === null) {
-      patch.body = {};
-    } else if (mimeType === 'application/x-www-form-urlencoded' || mimeType === 'multipart/form-data') {
-      patch.body = { mimeType, params: [...new URLSearchParams(String(text ?? ''))].map(([name, value]) => ({ name, value })) };
-    } else {
-      patch.body = { mimeType, text: String(text ?? '') };
-    }
-    if (args.body !== null) {
-      patch.headers = merge(patch.headers || base.headers, { 'Content-Type': mimeType }, false);
+    patch.body = args.body === null ? {} : body(args.body, base.body.mimeType);
+    if (patch.body.mimeType) {
+      patch.headers = merge(patch.headers || base.headers, { 'Content-Type': patch.body.mimeType === 'application/graphql' ? 'application/json' : patch.body.mimeType }, false);
     }
   }
   if (args.bearer !== undefined) {
     patch.authentication = args.bearer ? { type: 'bearer', token: String(args.bearer), prefix: '' } as any : {};
+  }
+  if (args.auth !== undefined) {
+    patch.authentication = args.auth ? authentication(args.auth) : {};
+  }
+  for (const [field, key] of Object.entries(SETTINGS)) {
+    if (args.settings?.[field] !== undefined) {
+      (patch as any)[key] = args.settings[field];
+    }
   }
   return patch;
 }
@@ -132,7 +191,7 @@ function requestPatch(args: Record<string, any>, base: { headers: RequestHeader[
 
 type Tool = (args: Record<string, any>, ctx: ToolContext, c: Collection) => Promise<Result>;
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const folderName = (c: Collection, id: string) => (id === c.id ? tr('raiz da coleção', 'collection root') : c.items.get(id)!.name);
 
 function created(doc: Request, ctx: ToolContext, c: Collection, extra = ''): Result {
@@ -144,11 +203,75 @@ function created(doc: Request, ctx: ToolContext, c: Collection, extra = ''): Res
   };
 }
 
+/** WebSocket e gRPC guardam menos coisas, com outros nomes. Sem `doc`, cria. */
+async function otherKind(args: Record<string, any>, ctx: ToolContext, c: Collection, doc: WebSocketRequest | GrpcRequest | null, place = {}): Promise<Result> {
+  const grpc = doc ? doc.type === models.grpcRequest.type : args.kind === 'grpc';
+  const allowed = ['collection', 'id', 'kind', 'folder', 'name', 'url', 'description', 'headers', ...(grpc ? ['message', 'grpc_method', 'proto_file', 'reflection'] : ['message', 'params', 'path_params', 'auth', 'bearer', 'settings', 'enable', 'disable'])];
+  const extra = Object.keys(args).find(k => !allowed.includes(k));
+  if (extra) {
+    fail(`"${extra}" does not apply to a ${grpc ? 'gRPC' : 'WebSocket'} request`);
+  }
+  let patch: Record<string, any>;
+  if (grpc) {
+    const before = doc as GrpcRequest | null;
+    patch = {};
+    for (const key of ['name', 'url', 'description']) {
+      if (args[key] !== undefined) {
+        patch[key] = args[key];
+      }
+    }
+    if (args.headers) {
+      patch.metadata = merge(before?.metadata || [], args.headers, false);
+    }
+    if (args.message !== undefined) {
+      patch.body = { text: args.message };
+    }
+    if (args.grpc_method !== undefined) {
+      patch.protoMethodName = args.grpc_method;
+    }
+    if (args.proto_file !== undefined) {
+      patch.protoFileId = args.proto_file ? (await protoFile(c, ctx, args.proto_file))._id : '';
+    }
+    if (args.reflection !== undefined) {
+      patch.reflectionApi = { ...(before?.reflectionApi || models.grpcRequest.init().reflectionApi), enabled: !!args.reflection.module, ...(args.reflection.url ? { url: args.reflection.url } : {}), ...(args.reflection.module ? { module: args.reflection.module } : {}) };
+    }
+  } else {
+    const before = doc as WebSocketRequest | null;
+    patch = requestPatch(args, { headers: before?.headers || [], parameters: before?.parameters || [], pathParameters: before?.pathParameters, body: {} });
+  }
+  let saved = doc;
+  if (!doc) {
+    saved = await ctx.journal.create<any>(grpc ? models.grpcRequest.type : models.webSocketRequest.type, { ...patch, ...place });
+  } else if (Object.keys(patch).length) {
+    saved = await ctx.journal.update<any>(doc, patch);
+  } else if (args.message === undefined) {
+    fail('nothing to change');
+  }
+  if (!grpc && args.message !== undefined) {
+    const payload = await models.webSocketPayload.getByParentId(saved!._id);
+    if (payload) {
+      await ctx.journal.update(payload, { value: args.message } as any);
+    } else {
+      await ctx.journal.create<any>(models.webSocketPayload.type, { parentId: saved!._id, value: args.message });
+    }
+  }
+  const kind = grpc ? 'gRPC' : 'WebSocket';
+  return doc
+    ? { text: `${args.id} changed`, label: tr(`Editou ${saved!.name}`, `Edited ${saved!.name}`), icon: 'pencil' }
+    : { text: `created ${ctx.aliases.of(saved!._id)} ${kind} "${saved!.name}"`, label: tr(`Criou ${kind} ${saved!.name}`, `Created ${kind} ${saved!.name}`), icon: 'plus' };
+}
+
+export async function protoFile(c: Collection, ctx: ToolContext, wanted: string) {
+  const all = (await db.withDescendants(await models.workspace.getById(c.id))).filter(models.protoFile.isProtoFile);
+  const found = all.filter(f => f._id === (ctx.aliases.id(wanted) || wanted) || f.name.toLowerCase() === wanted.toLowerCase());
+  return found.length === 1 ? found[0] : fail(`${found.length ? 'there is more than one' : 'there is no'} proto file "${wanted}". There is: ${all.map(f => `${ctx.aliases.of(f._id)} "${f.name}"`).join('; ') || 'none, use import_proto'}`);
+}
+
 const tools: Record<string, Tool> = {
   async view_requests(args, ctx, c) {
     const docs = list(args.ids, 'ids').slice(0, 30).map(id => ({ id, doc: item(c, ctx, id) }));
     return {
-      text: docs.map(({ id, doc }) => `${id} "${doc.name}"\n${isHttp(doc) ? describe(doc) : isFolder(doc) ? describeFolder(doc) : '(no details for this type)'}`).join('\n\n'),
+      text: docs.map(({ id, doc }) => `${id} "${doc.name}"\n${isHttp(doc) ? describe(doc) : isFolder(doc) ? describeFolder(doc) : describeOther(doc)}`).join('\n\n'),
       label: docs.length === 1 ? tr(`Leu ${docs[0].doc.name}`, `Read ${docs[0].doc.name}`) : tr(`Leu ${docs.length} rotas`, `Read ${docs.length} requests`),
       icon: 'eye',
     };
@@ -165,8 +288,15 @@ const tools: Record<string, Tool> = {
     const parentId = folderId(c, ctx, args.folder);
     str(args.name, 'name');
     str(args.url, 'url');
-    const patch = requestPatch(args, { headers: [], parameters: [], body: {} });
-    return created(await ctx.journal.create<Request>(models.request.type, { method: 'GET', ...patch, parentId, metaSortKey: lastKey(c, parentId) }), ctx, c);
+    const place = { parentId, metaSortKey: lastKey(c, parentId) };
+    if (args.kind === 'websocket' || args.kind === 'grpc') {
+      return otherKind(args, ctx, c, null, place);
+    }
+    const patch = requestPatch(args, { headers: args.kind === 'event-stream' ? [{ name: 'Accept', value: 'text/event-stream' }] : [], parameters: [], body: {} });
+    if (args.kind === 'event-stream' && !patch.headers) {
+      patch.headers = [{ name: 'Accept', value: 'text/event-stream' }];
+    }
+    return created(await ctx.journal.create<Request>(models.request.type, { method: args.body?.graphql ? 'POST' : 'GET', ...patch, ...place }), ctx, c);
   },
 
   async create_requests_from_curl(args, ctx, c) {
@@ -231,8 +361,11 @@ const tools: Record<string, Tool> = {
 
   async edit_request(args, ctx, c) {
     const doc = item(c, ctx, args.id);
+    if (isFolder(doc)) {
+      return fail('this is a folder; use edit_folder');
+    }
     if (!isHttp(doc)) {
-      return fail('only HTTP requests can be edited; for the rest, use rename and move');
+      return otherKind(args, ctx, c, doc);
     }
     const patch = requestPatch(args, doc);
     if (!Object.keys(patch).length) {
@@ -240,6 +373,50 @@ const tools: Record<string, Tool> = {
     }
     const after = await ctx.journal.update<Request>(doc, patch);
     return { text: `${args.id} changed`, label: tr(`Editou ${after.name}`, `Edited ${after.name}`), icon: 'pencil' };
+  },
+
+  async edit_folder(args, ctx, c) {
+    const doc = item(c, ctx, args.id);
+    if (!isFolder(doc)) {
+      return fail('this is not a folder; use edit_request');
+    }
+    const patch: Partial<RequestGroup> = {};
+    if (args.name !== undefined) {
+      patch.name = str(args.name, 'name');
+    }
+    if (args.description !== undefined) {
+      patch.description = args.description;
+    }
+    if (args.headers) {
+      patch.headers = merge(doc.headers || [], args.headers, false);
+    }
+    if (args.auth !== undefined) {
+      patch.authentication = args.auth ? authentication(args.auth) : undefined;
+    }
+    if (args.variables) {
+      const { data, kvPairData } = withVariables({ data: doc.environment || {}, dataPropertyOrder: null, kvPairData: doc.kvPairData, environmentType: doc.environmentType }, args.variables);
+      patch.environment = data;
+      if (kvPairData) {
+        patch.kvPairData = kvPairData;
+      }
+    }
+    if (!Object.keys(patch).length) {
+      fail('nothing to change');
+    }
+    const after = await ctx.journal.update<RequestGroup>(doc, patch);
+    return { text: `${args.id} changed`, label: tr(`Editou a pasta ${after.name}`, `Edited the folder ${after.name}`), icon: 'pencil' };
+  },
+
+  async pin_requests(args, ctx, c) {
+    const docs = list(args.ids, 'ids').map(id => item(c, ctx, id));
+    for (const doc of docs) {
+      if (isFolder(doc)) {
+        fail('only requests can be pinned');
+      }
+      const meta = doc.type === models.grpcRequest.type ? await models.grpcRequestMeta.getOrCreateByParentId(doc._id) : await models.requestMeta.getOrCreateByParentId(doc._id);
+      await db.docUpdate<any>(meta, { pinned: args.on });
+    }
+    return { text: args.on ? 'pinned' : 'unpinned', label: args.on ? tr(`Fixou ${plural(docs.length, 'rota', 'rotas')}`, `Pinned ${plural(docs.length, 'request', 'requests')}`) : tr(`Soltou ${plural(docs.length, 'rota', 'rotas')}`, `Unpinned ${plural(docs.length, 'request', 'requests')}`), icon: 'thumbtack' };
   },
 
   async rename(args, ctx, c) {
@@ -324,11 +501,48 @@ const tools: Record<string, Tool> = {
   },
 
   async set_variable(args, ctx, c) {
-    const id = ctx.aliases.id(String(args.environment));
-    const env = c.environments.find(e => e._id === id) ?? fail(`there is no environment "${args.environment}"`);
+    const env = environment(c, ctx, args.environment);
     const name = variableName(args.name);
     await ctx.journal.update<Environment>(env, withVariables(env, { [name]: args.value ?? '' }));
     return { text: `${name} set in ${args.environment}`, label: tr(`Definiu ${name} em ${env.name}`, `Set ${name} in ${env.name}`), icon: 'code' };
+  },
+
+  async edit_environment(args, ctx, c) {
+    const env = environment(c, ctx, args.environment);
+    const patch: Partial<Environment> = args.variables ? withVariables(env, Object.fromEntries(Object.entries(args.variables).map(([k, v]) => [v === null ? k : variableName(k), v]))) : {};
+    for (const [field, key] of [['name', 'name'], ['color', 'color'], ['private', 'isPrivate']] as const) {
+      if (args[field] !== undefined) {
+        (patch as any)[key] = args[field];
+      }
+    }
+    if (!Object.keys(patch).length) {
+      fail('nothing to change');
+    }
+    const after = await ctx.journal.update<Environment>(env, patch);
+    return { text: 'saved', label: tr(`Editou o ambiente ${after.name}`, `Edited the environment ${after.name}`), icon: 'code' };
+  },
+
+  async duplicate_environment(args, ctx, c) {
+    const env = environment(c, ctx, args.environment);
+    if (env.parentId === c.id) {
+      fail('the base environment cannot be copied; use create_environment');
+    }
+    const copy = await ctx.journal.duplicate<Environment>(env, { name: args.name || tr(`${env.name} (cópia)`, `${env.name} (copy)`) });
+    return { text: `created the environment ${ctx.aliases.of(copy._id)} "${copy.name}"`, label: tr(`Duplicou o ambiente ${env.name}`, `Duplicated the environment ${env.name}`), icon: 'copy' };
+  },
+
+  async delete_environments(args, ctx, c) {
+    const docs = list(args.environments, 'environments').map(e => environment(c, ctx, e));
+    if (docs.some(e => e.parentId === c.id)) {
+      fail('the base environment cannot be deleted');
+    }
+    if (!(await ctx.confirm(tr(`Excluir ${plural(docs.length, 'ambiente', 'ambientes')} de ${c.name}?`, `Delete ${plural(docs.length, 'environment', 'environments')} of ${c.name}?`), docs.map(e => e.name), tr('Excluir', 'Delete')))) {
+      return fail('the user declined; nothing was deleted');
+    }
+    for (const env of docs) {
+      await ctx.journal.remove(env);
+    }
+    return { text: 'deleted', label: tr(`Excluiu ${docs.map(e => e.name).join(', ')}`, `Deleted ${docs.map(e => e.name).join(', ')}`), icon: 'trash' };
   },
 
   async create_environment(args, ctx, c) {
@@ -351,6 +565,14 @@ const tools: Record<string, Tool> = {
   },
 };
 
+/** Pelo id ou pelo nome. */
+export function environment(c: Collection, ctx: Pick<ToolContext, 'aliases'>, value: unknown): Environment {
+  const wanted = String(value ?? '').trim();
+  const byId = c.environments.filter(e => e._id === ctx.aliases.id(wanted));
+  const found = byId.length ? byId : c.environments.filter(e => e.name.trim().toLowerCase() === wanted.toLowerCase());
+  return found.length === 1 ? found[0] : fail(`${found.length ? 'there is more than one environment with that name' : `there is no environment "${wanted}"`}. Use the id: ${c.environments.map(e => `${ctx.aliases.of(e._id)} "${e.name}"`).join('; ')}`);
+}
+
 function variableName(value: unknown): string {
   const name = str(value, 'name');
   return /^[\p{L}_][\p{L}\p{N}_-]*$/u.test(name) ? name : fail(`"${name}" is not a valid variable name`);
@@ -358,14 +580,15 @@ function variableName(value: unknown): string {
 
 /** As variáveis ficam em `data` e, nos ambientes em tabela, também em `kvPairData`. */
 function withVariables(env: Pick<Environment, 'data' | 'dataPropertyOrder' | 'kvPairData' | 'environmentType'>, variables: Record<string, any>): Partial<Environment> {
-  const patch: Partial<Environment> = { data: { ...env.data, ...variables } };
+  const gone = Object.keys(variables).filter(name => variables[name] === null);
+  const patch: Partial<Environment> = { data: Object.fromEntries(Object.entries({ ...env.data, ...variables }).filter(([name]) => !gone.includes(name))) };
   const root = env.dataPropertyOrder?.[JSON_ORDER_PREFIX];
   if (Array.isArray(root)) {
-    patch.dataPropertyOrder = { ...env.dataPropertyOrder, [JSON_ORDER_PREFIX]: [...new Set([...root, ...Object.keys(variables)])] };
+    patch.dataPropertyOrder = { ...env.dataPropertyOrder, [JSON_ORDER_PREFIX]: [...new Set([...root, ...Object.keys(variables)])].filter(name => !gone.includes(name)) };
   }
   if (env.environmentType === EnvironmentType.KVPAIR) {
-    const pairs = [...(env.kvPairData || [])];
-    for (const [name, value] of Object.entries(variables)) {
+    const pairs = (env.kvPairData || []).filter(p => !gone.includes(p.name));
+    for (const [name, value] of Object.entries(variables).filter(([name]) => !gone.includes(name))) {
       const isObject = value !== null && typeof value === 'object';
       const pair = {
         id: `envPair_${uuid().replace(/-/g, '')}`,

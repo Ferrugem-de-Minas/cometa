@@ -131,18 +131,53 @@ function describeScripts(doc: Pick<Request, 'preRequestScript' | 'afterResponseS
     .map(([title, code]) => `${title}:\n${cut(maskScript(code!), 8000)}`);
 }
 
+/** O usuário e os endereços ajudam; o resto da autenticação pode ser segredo. */
+export function describeAuth(authentication?: object): string[] {
+  const { type, ...rest } = (authentication || {}) as Record<string, any>;
+  if (!type || type === 'none') {
+    return [];
+  }
+  const open = /^(username|addTo|grantType|clientId|accessTokenUrl|authorizationUrl|redirectUrl|scope|region|service|algorithm|id|disabled|usePkce)$/;
+  const fields = Object.entries(rest).filter(([, v]) => v !== '' && v !== undefined && v !== null).map(([k, v]) => `${k}=${open.test(k) ? maskValue(k === 'id' ? 'name' : 'field', v) : maskValue('secret', v)}`);
+  return [`authentication: ${type}${fields.length ? ` (${fields.join(', ')})` : ''}`];
+}
+
+/** WebSocket e gRPC. */
+export function describeOther(doc: WebSocketRequest | GrpcRequest): string {
+  const pair = (p: { name: string; value: string; disabled?: boolean }) => `  ${p.name}: ${cut(maskValue(p.name, p.value), 300)}${p.disabled ? ' (disabled)' : ''}`;
+  if ('metadata' in doc) {
+    return [
+      `gRPC ${maskUrl(doc.url)}`,
+      `method: ${doc.protoMethodName || 'none'}`,
+      `methods come from: ${doc.protoFileId ? `proto file ${doc.protoFileId}` : doc.reflectionApi?.enabled ? `${doc.reflectionApi.url}, ${doc.reflectionApi.module}` : 'server reflection'}`,
+      ...(doc.metadata.length ? ['headers:', ...doc.metadata.map(pair)] : []),
+      `message:\n${cut(maskBody(doc.body?.text || ''), 4000)}`,
+      ...(doc.description ? [`description: ${line(doc.description, 500)}`] : []),
+    ].join('\n');
+  }
+  return [
+    `WebSocket ${maskUrl(doc.url)}`,
+    ...(doc.parameters.length ? ['parameters:', ...doc.parameters.map(pair)] : []),
+    ...(doc.headers.length ? ['headers:', ...doc.headers.map(pair)] : []),
+    ...describeAuth(doc.authentication),
+    ...(doc.description ? [`description: ${line(doc.description, 500)}`] : []),
+  ].join('\n');
+}
+
 /** O que uma pasta passa para as rotas de dentro. */
 export function describeFolder(doc: RequestGroup): string {
   const vars = Object.entries(doc.environment || {}).map(([k, v]) => `  ${k}=${cut(maskValue(k, v), 300)}`);
   return [
     ...(doc.description ? [`description: ${line(doc.description, 500)}`] : []),
     ...(vars.length ? ['folder variables (they override the environment ones):', ...vars] : []),
+    ...(doc.headers?.length ? ['headers for every request inside:', ...doc.headers.map(h => `  ${h.name}: ${cut(maskValue(h.name, h.value), 300)}`)] : []),
+    ...describeAuth(doc.authentication),
     ...describeScripts(doc),
   ].join('\n') || '(folder without variables or scripts)';
 }
 
 /** Tudo de uma requisição, menos os segredos. */
-export function describe(doc: Pick<Request, 'method' | 'url' | 'headers' | 'parameters' | 'body' | 'authentication' | 'preRequestScript' | 'afterResponseScript'> & { description?: string }): string {
+export function describe(doc: Pick<Request, 'method' | 'url' | 'headers' | 'parameters' | 'body' | 'authentication' | 'preRequestScript' | 'afterResponseScript'> & Partial<Request>): string {
   const pair = (p: { name: string; value: string; disabled?: boolean }) => `  ${p.name}: ${cut(maskValue(p.name, p.value), 300)}${p.disabled ? ' (disabled)' : ''}`;
   const out = [`${doc.method} ${maskUrl(doc.url)}`];
   if (doc.parameters?.length) {
@@ -151,13 +186,19 @@ export function describe(doc: Pick<Request, 'method' | 'url' | 'headers' | 'para
   if (doc.headers?.length) {
     out.push('headers:', ...doc.headers.map(pair));
   }
-  const auth = (doc.authentication as { type?: string })?.type;
-  if (auth && auth !== 'none') {
-    out.push(`authentication: ${auth}`);
+  out.push(...describeAuth(doc.authentication));
+  if (doc.pathParameters?.length) {
+    out.push('path parameters:', ...doc.pathParameters.map(pair));
+  }
+  const settings = [doc.settingSendCookies === false && 'does not send cookies', doc.settingStoreCookies === false && 'does not store cookies', doc.settingEncodeUrl === false && 'does not encode the URL', doc.settingRebuildPath === false && 'does not rebuild the path', doc.settingDisableRenderRequestBody && 'raw body, without templates', doc.settingFollowRedirects && doc.settingFollowRedirects !== 'global' && `follow redirects: ${doc.settingFollowRedirects}`].filter(Boolean);
+  if (settings.length) {
+    out.push(`settings: ${settings.join('; ')}`);
   }
   if (doc.body?.mimeType) {
     out.push(`body (${doc.body.mimeType}):`);
-    if (doc.body.params) {
+    if (doc.body.fileName) {
+      out.push(`  file ${doc.body.fileName}`);
+    } else if (doc.body.params) {
       out.push(...doc.body.params.map(p => (p.type === 'file' ? `  ${p.name}: file ${p.fileName}` : pair(p))));
     } else {
       out.push(cut(maskBody(doc.body.text || ''), 4000));

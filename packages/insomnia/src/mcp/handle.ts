@@ -10,11 +10,26 @@ import { Aliases, type Collection, isFolder, isHttp, loadCollection, outline } f
 import { addResults, type Entry, journalFor, undo, undoable } from './history';
 import { Journal } from './journal';
 import { pastResponses, runFolder, send } from './requests';
-import { runTool, TOOL_NAMES } from './tools';
+import { extraAppTools, extraTools } from './extras';
+import { gitAppTools, gitTools } from './git';
+import { liveTools } from './live';
+import { invalid, type Schema } from './schema';
+import TOOLS from './tools.json';
+import { HIDDEN } from './secrets';
+import { environment, type Result, runTool, TOOL_NAMES } from './tools';
+import { type AppTool, findWorkspace, kindOf, KINDS, workspaces, workspaceTools } from './workspaces';
 
 /** Abaixo do limite de resposta do Claude Code (25 mil tokens). */
 const PAGE = 40_000;
 const READ_ONLY = ['view_requests', 'open_request'];
+
+/** O que não é de uma coleção só: no histórico, fica com o nome do app. */
+const APP = { id: 'app', name: 'Cometa' };
+const appTools: Record<string, AppTool> = { ...workspaceTools, ...extraAppTools, ...gitAppTools };
+const collectionTools = { ...liveTools, ...gitTools, ...extraTools };
+
+/** Tudo o que o app atende; o teste confere com o tools.json. */
+export const KNOWN = [...TOOL_NAMES, ...Object.keys(appTools), ...Object.keys(collectionTools), 'list_collections', 'create_collection', 'view_collection', 'send_requests', 'run_folder', 'view_responses', 'activate_environment', 'undo'];
 
 const aliases = new Aliases();
 
@@ -37,13 +52,31 @@ export const undoFromScreen = (entry: Entry) => enqueue(async () => {
 });
 
 async function dispatch(tool: string, args: Record<string, any>, app: McpApp): Promise<string> {
+  const described = TOOLS.find(t => t.name === tool);
+  if (!described) {
+    throw new Error(`unknown tool: ${tool}`);
+  }
+  const problem = invalid(args, described.inputSchema as unknown as Schema);
+  if (problem) {
+    throw new Error(problem);
+  }
+  if (JSON.stringify(args).includes(HIDDEN)) {
+    throw new Error(`"${HIDDEN}" marks a value you cannot see. Do not write this marker; leave out the field that will not change`);
+  }
   if (tool === 'list_collections') {
     return listCollections();
   }
   if (tool === 'create_collection') {
     return createCollection(args, app);
   }
-  const c = await loadCollection(await findCollection(args.collection));
+  if (tool === 'undo' && args.collection === undefined) {
+    return undoLast(undoable(), app);
+  }
+  if (appTools[tool]) {
+    const journal = journalFor(APP.id);
+    return record(APP, journal, tool, app, () => appTools[tool](args, { aliases, journal, app }));
+  }
+  const c = await loadCollection((await findWorkspace(args.collection, aliases))._id);
   aliases.add(c);
   switch (tool) {
     case 'view_collection':
@@ -56,57 +89,57 @@ async function dispatch(tool: string, args: Record<string, any>, app: McpApp): P
       return pastResponses(c, args, aliases, app);
     case 'activate_environment':
       return activateEnvironment(c, args, app);
-    case 'undo': {
-      const last = undoable(c.id);
-      if (!last) {
-        throw new Error('there is no change from the terminal to undo in this collection');
-      }
-      const kept = await undo(last);
-      app.refresh();
-      return `undone${kept ? `; ${kept} item(s) were left as they are, because they changed afterwards` : ''}`;
-    }
+    case 'undo':
+      return undoLast(undoable(c.id), app);
     default:
-      if (!TOOL_NAMES.includes(tool)) {
+      if (!TOOL_NAMES.includes(tool) && !collectionTools[tool]) {
         throw new Error(`unknown tool: ${tool}`);
       }
   }
   const journal = journalFor(c.id);
+  const ctx = { aliases, journal, confirm: app.confirm, open: (id: string) => app.openIn(c.id, id), app };
+  return record(c, journal, tool, app, () => (collectionTools[tool] ? collectionTools[tool](args, ctx, c) : runTool(tool, args, ctx, c)));
+}
+
+async function undoLast(last: Entry | undefined, app: McpApp) {
+  if (!last) {
+    throw new Error('there is no change from the terminal to undo');
+  }
+  const kept = await undo(last);
+  app.refresh();
+  return `undone: ${last.results.map(r => r.label).join('; ')}${kept ? `; ${kept} item(s) were left as they are, because they changed afterwards` : ''}`;
+}
+
+/** Roda a ferramenta e guarda no histórico o que ela mudou. */
+async function record(where: { id: string; name: string }, journal: Journal, tool: string, app: McpApp, work: () => Promise<Result>): Promise<string> {
   const before = journal.size;
+  let changed = false;
   try {
-    const result = await runTool(tool, args, {
-      aliases,
-      journal,
-      confirm: app.confirm,
-      open: id => app.openIn(c.id, id),
-    }, c);
-    if (!READ_ONLY.includes(tool)) {
-      addResults(c, [result], journal);
+    const result = await work();
+    changed = !READ_ONLY.includes(tool) && !!result.label;
+    if (changed) {
+      addResults(where, [result], journal);
     }
     return result.text;
   } catch (err) {
     // O que chegou a mudar antes do erro também precisa poder ser desfeito.
     if (journal.size > before) {
-      addResults(c, [{ text: '', label: `${tool}: ${err instanceof Error ? err.message : err}`, icon: 'triangle-exclamation' }], journal);
+      changed = true;
+      addResults(where, [{ text: '', label: `${tool}: ${err instanceof Error ? err.message : err}`, icon: 'triangle-exclamation' }], journal);
     }
     throw err;
   } finally {
-    if (!READ_ONLY.includes(tool)) {
+    if (changed) {
       app.refresh();
     }
   }
 }
 
-async function collections() {
-  const [workspaces, all] = await Promise.all([db.all<Workspace>(models.workspace.type), db.all<Project>(models.project.type)]);
-  return workspaces
-    .filter(w => w.scope === 'collection' || w.scope === 'design')
-    .map(w => ({ id: w._id, alias: aliases.of(w._id), name: w.name, projectId: w.parentId, project: all.find(p => p._id === w.parentId)?.name || '' }));
-}
-
 async function listCollections() {
-  const lines = await Promise.all((await collections()).map(async w => {
-    const routes = [...(await loadCollection(w.id)).items.values()].filter(d => !isFolder(d)).length;
-    return `${w.alias} "${w.name}" — project ${w.project}, ${routes} request(s)`;
+  const lines = await Promise.all((await workspaces()).map(async ({ doc, project }) => {
+    const kind = kindOf(doc);
+    const routes = [...(await loadCollection(doc._id)).items.values()].filter(d => !isFolder(d)).length;
+    return `${aliases.of(doc._id)} "${doc.name}" — project ${project?.name || ''}, ${kind === 'collection' || kind === 'document' ? `${kind === 'document' ? 'document, ' : ''}${routes} request(s)` : kind.replace('_', ' ')}`;
   }));
   const names = (await projects()).map(p => `${aliases.of(p._id)} "${p.name}"`).join('; ');
   return `${lines.join('\n') || 'There are no collections.'}\n\nProjects: ${names || 'none'}`;
@@ -135,7 +168,7 @@ async function createCollection(args: Record<string, any>, app: McpApp): Promise
   if (!newProject && matches.length !== 1) {
     throw new Error(`say which project to create it in: ${list || 'there are no projects, use "new_project"'}`);
   }
-  if (!newProject && (await collections()).some(w => w.projectId === matches[0]._id && same(w.name, name))) {
+  if (!newProject && (await workspaces()).some(w => w.doc.parentId === matches[0]._id && same(w.doc.name, name))) {
     throw new Error(`the project already has the collection "${name}"`);
   }
 
@@ -143,7 +176,13 @@ async function createCollection(args: Record<string, any>, app: McpApp): Promise
   const project = newProject
     ? await journal.create<Project>(models.project.type, { name: newProject, parentId: all[0]?.parentId || LOCAL_ORG_ID, remoteId: null } as Partial<Project>)
     : matches[0];
-  const workspace = await journal.create<Workspace>(models.workspace.type, { name, scope: 'collection', parentId: project._id });
+  const workspace = await journal.create<Workspace>(models.workspace.type, { name, scope: KINDS[args.kind || 'collection'], parentId: project._id });
+  if (args.kind === 'document') {
+    journal.adopt(await models.apiSpec.getOrCreateForParentId(workspace._id, { fileName: name }));
+  }
+  if (args.kind === 'mock_server') {
+    journal.adopt(await models.mockServer.getOrCreateForParentId(workspace._id, { name }));
+  }
   journal.adopt(await models.environment.getOrCreateForParentId(workspace._id));
   await models.cookieJar.getOrCreateForParentId(workspace._id);
   await models.workspaceMeta.getOrCreateByParentId(workspace._id);
@@ -156,29 +195,12 @@ async function createCollection(args: Record<string, any>, app: McpApp): Promise
 
 /** Fica fora do "Desfazer": é uma escolha da tela, e o usuário pode ter trocado de novo. */
 async function activateEnvironment(c: Collection, args: Record<string, any>, app: McpApp): Promise<string> {
-  const wanted = String(args.environment ?? '').trim();
-  const byId = c.environments.filter(e => e._id === aliases.id(wanted));
-  const found = byId.length ? byId : c.environments.filter(e => e.name.trim().toLowerCase() === wanted.toLowerCase());
-  if (found.length !== 1) {
-    throw new Error(`${found.length ? 'there is more than one environment with that name' : `there is no environment "${wanted}"`}. Use the id: ${c.environments.map(e => `${aliases.of(e._id)} "${e.name}"`).join('; ')}`);
-  }
+  const found = environment(c, { aliases }, args.environment);
   const meta = await models.workspaceMeta.getOrCreateByParentId(c.id);
-  await models.workspaceMeta.update(meta, { activeEnvironmentId: found[0]._id });
-  addResults(c, [{ text: '', label: tr(`Ativou o ambiente ${found[0].name}`, `Switched to the environment ${found[0].name}`), icon: 'code' }], journalFor(c.id));
+  await models.workspaceMeta.update(meta, { activeEnvironmentId: found._id });
+  addResults(c, [{ text: '', label: tr(`Ativou o ambiente ${found.name}`, `Switched to the environment ${found.name}`), icon: 'code' }], journalFor(c.id));
   app.refresh();
-  return `active environment: "${found[0].name}"`;
-}
-
-async function findCollection(value: unknown): Promise<string> {
-  const all = await collections();
-  const wanted = String(value ?? '').trim().toLowerCase();
-  const found = all.filter(w => w.alias === wanted || w.id === wanted);
-  const matches = found.length ? found : all.filter(w => w.name.trim().toLowerCase() === wanted);
-  if (matches.length !== 1) {
-    const list = (matches.length ? matches : all).map(w => `${w.alias} "${w.name}" (${w.project})`).join('; ');
-    throw new Error(`${matches.length ? 'there is more than one collection with that name' : `there is no collection "${value ?? ''}"`}. Use the id: ${list}`);
-  }
-  return matches[0].id;
+  return `active environment: "${found.name}"`;
 }
 
 function view(c: Collection, args: Record<string, any>): string {

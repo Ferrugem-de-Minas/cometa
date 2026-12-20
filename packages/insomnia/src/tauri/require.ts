@@ -5,6 +5,8 @@
  */
 import * as assert from 'assert';
 import * as buffer from 'buffer';
+// @ts-expect-error -- sem tipos; os testes de unidade o carregam com require (insomnia-testing/src/run/run.ts).
+import * as chaiJsonSchema from 'chai-json-schema';
 import * as constants from 'constants';
 import * as crypto from 'crypto';
 import * as events from 'events';
@@ -28,6 +30,7 @@ import os from './shims/os';
 const modules: Record<string, unknown> = {
   assert,
   buffer,
+  'chai-json-schema': chaiJsonSchema,
   constants,
   crypto,
   events,

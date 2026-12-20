@@ -17,7 +17,7 @@ const MAX_DETAILS = 3;
 const MAX_RUN = 500;
 const MAX_REPORT = 40_000;
 
-const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}… (cut; ${s.length} characters in total)` : s);
+export const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}… (cut; ${s.length} characters in total)` : s);
 const status = (r: SavedResponse, error = 'error') => maskText(r.error ? `${error}: ${r.error}` : `${r.statusCode} ${r.statusMessage}`.trim());
 const environmentName = (c: Collection, id: string | null) => c.environments.find(e => e._id === id)?.name || 'base';
 
@@ -40,7 +40,7 @@ function hideSecrets(context: Record<string, any>): Record<string, any> {
 }
 
 /** Para onde a rota vai de verdade: as variáveis valem como no envio, com as da pasta e as globais. */
-async function address(doc: Request, c: Collection): Promise<string> {
+export async function address(doc: Request, c: Collection): Promise<string> {
   let url = doc.url;
   try {
     // Sem "purpose: send", as tags que perguntam algo ou reenviam outra rota não disparam.
@@ -49,7 +49,9 @@ async function address(doc: Request, c: Collection): Promise<string> {
   } catch {
     // Mostra a URL com as variáveis por resolver.
   }
-  return `${doc.method} ${doc.name} — ${maskUrl(url)}`;
+  // Um arquivo do computador sai junto: a pessoa precisa ver qual.
+  const files = [doc.body?.fileName, ...(doc.body?.params || []).filter(p => !p.disabled).map(p => p.fileName)].filter(Boolean);
+  return `${doc.method} ${doc.name} — ${maskUrl(url)}${files.length ? tr(`, com ${files.join(', ')}`, `, with ${files.join(', ')}`) : ''}`;
 }
 
 export async function send(c: Collection, args: Record<string, any>, aliases: Aliases, app: McpApp): Promise<string> {
@@ -111,7 +113,7 @@ export async function runFolder(c: Collection, args: Record<string, any>, aliase
   if (!routes.length) {
     throw new Error('there are no HTTP requests there');
   }
-  const iterations = Math.max(1, Math.floor(Number(args.iterations) || 1));
+  const iterations = Math.max(1, Math.floor(Number(args.iterations) || args.data?.length || 1));
   const total = routes.length * iterations;
   if (total > MAX_RUN) {
     throw new Error(`that would be ${total} sends; the limit is ${MAX_RUN}`);
@@ -127,6 +129,7 @@ export async function runFolder(c: Collection, args: Record<string, any>, aliase
     folderId: folder?._id || '',
     iterations,
     bail: args.stop_on_error === true,
+    data: args.data || [],
     delay: Math.min(Math.max(0, Number(args.delay_ms) || 0), 10_000),
   });
   const run = await models.runnerTestResult.getLatestByParentId(c.id);
@@ -194,7 +197,7 @@ export async function pastResponses(c: Collection, args: Record<string, any>, al
   return index + details.join('\n\n---\n\n');
 }
 
-async function describeResponse(response: SavedResponse, app: McpApp): Promise<string> {
+export async function describeResponse(response: SavedResponse, app: McpApp): Promise<string> {
   const headers = (response.headers || []).map(h => `  ${h.name}: ${maskValue(h.name, h.value)}`).join('\n');
   const textual = /json|text|xml|javascript|urlencoded|^$/i.test(response.contentType || '');
   const body = textual ? maskBody(await app.readBody(response)) : `(content ${response.contentType}, ${response.bytesContent} bytes)`;

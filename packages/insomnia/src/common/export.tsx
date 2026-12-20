@@ -434,7 +434,7 @@ export const exportProjectToFile = (activeProjectName: string, workspacesForActi
     },
   });
 };
-const exportMockServer = async (workspace: Workspace, selectedFormat: 'json' | 'yaml') => {
+export const exportMockServer = async (workspace: Workspace, selectedFormat: 'json' | 'yaml') => {
   const data: Insomnia4Data = {
     _type: 'export',
     __export_format: EXPORT_FORMAT,
@@ -493,7 +493,7 @@ export const exportMockServerToFile = async (workspace: Workspace) => {
   });
 };
 
-const exportGlobalEnvironment = async (workspace: Workspace, selectedFormat: 'json' | 'yaml') => {
+export const exportGlobalEnvironment = async (workspace: Workspace, selectedFormat: 'json' | 'yaml') => {
   const data: Insomnia4Data = {
     _type: 'export',
     __export_format: EXPORT_FORMAT,

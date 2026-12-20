@@ -48,6 +48,25 @@ export class Journal {
     return copy;
   }
 
+  /** Anota o que outra parte do app criou, mudou ou apagou dentro de `root` enquanto `work` rodava. */
+  async track<T>(root: BaseModel, work: () => Promise<T>): Promise<T> {
+    const look = async () => new Map((await db.withDescendants(root)).map(d => [d._id, structuredClone(d)]));
+    const before = await look();
+    try {
+      return await work();
+    } finally {
+      // Uma parte do app que falhou no meio pode ter deixado as mudanças represadas.
+      await db.flushChanges();
+      const after = await look();
+      for (const id of new Set([...before.keys(), ...after.keys()])) {
+        const [a, b] = [before.get(id) || null, after.get(id) || null];
+        if (!a || !b || !sameContent(a, b)) {
+          this.record(id, a, b);
+        }
+      }
+    }
+  }
+
   async remove(doc: BaseModel) {
     const all = await db.withDescendants(doc);
     await db.remove(doc);

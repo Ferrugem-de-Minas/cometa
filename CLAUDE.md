@@ -11,11 +11,18 @@ Everything public on GitHub is written in English, even when the conversation wi
 Brazilian Portuguese is kept in two places, next to English:
 
 - **`README.pt-BR.md`**: the translation of `README.md`. Each file links to the other at the top. When you change one, change the other in the same commit.
-- **The app interface**: it follows the system language, Portuguese or English. Every text shown to the user needs both versions, side by side: `tr("Salvar", "Save")` in TypeScript and Rust, or `trf!("Porta {port}", "Port {port}")` in Rust when it has values. The helpers are in `packages/insomnia/src/common/i18n.ts` and `src-tauri/src/i18n.rs`. Use `locale` for dates and numbers. Never compare against a translated text to make decisions. The interface inherited from Insomnia is in English only, and the MCP tools (names, parameters, descriptions and replies to Claude) are always in English, without `tr`.
+- **The app interface**: it follows the system language, Portuguese or English. Every text shown to the user needs both versions, side by side: `tr("Salvar", "Save")` in TypeScript and Rust, or `trf!("Porta {port}", "Port {port}")` in Rust when it has values. The helpers are in `packages/insomnia/src/common/i18n.ts` and `src-tauri/src/i18n.rs`. Use `locale` for dates and numbers. Never compare against a translated text to make decisions. The interface inherited from Insomnia is in English only.
 
 If `README.md` is still in Portuguese, don't mix languages in it. Move the text to `README.pt-BR.md` and write the English `README.md` when the maintainer asks, and always before the repository becomes public.
 
 Don't rewrite old commits or translate existing code comments just to change their language.
+
+## Terminal tools (MCP)
+
+- Everything the app does can be asked from the terminal, through the tools in `packages/insomnia/src/mcp/`. A new action, field or setting in the app needs its tool too, described in `tools.json`; a test checks that both match.
+- Tool names, parameters, descriptions and replies to Claude are always in English, without `tr`. The confirmation window and the **Claude** panel follow the language of the interface.
+- Reading is free. What is hard to undo, reaches someone else or runs code waits for the confirmation window, which shows exactly what will happen.
+- Passwords, tokens and codes are typed in that window, and secrets in replies come as `‹hidden›`. Never send them to Claude.
 
 ## Commits and releases
 

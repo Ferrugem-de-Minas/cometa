@@ -46,7 +46,7 @@ export function addResults(collection: { id: string; name: string }, results: Re
 }
 
 /** O pedido que pode ser desfeito agora: o último da coleção, pois os de antes podem depender dele. */
-export const undoable = (collectionId: string) => entries.filter(e => e.collectionId === collectionId && e.journal.size).pop();
+export const undoable = (collectionId?: string) => entries.filter(e => (!collectionId || e.collectionId === collectionId) && e.journal.size).sort((a, b) => a.at - b.at).pop();
 
 export async function undo(entry: Entry): Promise<number> {
   entry.kept = await entry.journal.undo();
