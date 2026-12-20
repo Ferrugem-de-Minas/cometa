@@ -1,3 +1,4 @@
+import { tr } from '../../common/i18n';
 import * as Sentry from '@sentry/electron/renderer';
 import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -998,7 +999,7 @@ const OrganizationRoute = () => {
                     className="flex focus:outline-none focus:underline gap-1 items-center text-xs text-[--color-font] px-[--padding-md]"
                     href="https://github.com/Kong/insomnia"
                   >
-                    Cometa · baseado no Insomnia (Apache 2.0)
+                    {tr('Cometa · baseado no Insomnia (Apache 2.0)', 'Cometa · based on Insomnia (Apache 2.0)')}
                   </a>
                 </Link>
               </div>

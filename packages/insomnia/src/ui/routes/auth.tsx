@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Link, Tooltip, TooltipTrigger } from 'react-aria-components';
 import { Outlet } from 'react-router-dom';
 
+import { tr } from '../../common/i18n';
 import { Hotkey } from '../components/hotkey';
 import { Icon } from '../components/icon';
 import { InsomniaLogo } from '../components/insomnia-icon';
@@ -116,7 +117,7 @@ const Auth = () => {
                 className="flex focus:outline-none focus:underline gap-1 items-center text-xs text-[--color-font] px-[--padding-md]"
                 href="https://github.com/Kong/insomnia"
                   >
-                    Cometa · baseado no Insomnia (Apache 2.0)
+                    {tr('Cometa · baseado no Insomnia (Apache 2.0)', 'Cometa · based on Insomnia (Apache 2.0)')}
               </a>
             </Link>
           </div>
