@@ -8,6 +8,10 @@ logo and theme; everything that ran on Electron/Node in Insomnia now runs in Rus
 
 Everything is saved on your computer. There is no account, login or cloud.
 
+> **Light on memory: Cometa uses about 210 MB of RAM.**
+> No Electron and no bundled Chromium: the window uses the WebKit that Linux already has, and the rest runs in Rust.
+> Measured on Ubuntu 24.04 after 11 hours open, adding up every process of the app (PSS).
+
 The interface is in English. The parts added by Cometa (the Claude panel, confirmations and updates)
 appear in Portuguese when the system is in Portuguese.
 

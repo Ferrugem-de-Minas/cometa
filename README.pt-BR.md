@@ -11,6 +11,10 @@ sistema está em português.
 
 Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 
+> **Leve na memória: o Cometa usa cerca de 210 MB de RAM.**
+> Sem Electron e sem Chromium embutido: a janela usa o WebKit que o Linux já tem, e o resto roda em Rust.
+> Medido no Ubuntu 24.04 depois de 11 horas aberto, somando todos os processos do app (PSS).
+
 ## O que funciona
 
 | Área | Situação |
