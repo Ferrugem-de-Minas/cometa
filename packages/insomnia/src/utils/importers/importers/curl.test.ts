@@ -171,5 +171,16 @@ describe('curl', () => {
         headers: expected,
       }]);
     });
+
+    it('keeps special characters of a token in a multiline command', () => {
+      const rawData = `curl --request POST \\
+  --url https://example.com/cache/clear \\
+  --header 'Authorization: Bearer a1b!c2@D3#e4$Fg5-h6'`;
+      expect(convert(rawData)).toMatchObject([{
+        method: 'POST',
+        url: 'https://example.com/cache/clear',
+        headers: [{ name: 'Authorization', value: 'Bearer a1b!c2@D3#e4$Fg5-h6' }],
+      }]);
+    });
   });
 });

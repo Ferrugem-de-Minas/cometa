@@ -188,9 +188,9 @@ export const General: FC = () => {
           />
 
           <BooleanSetting
-            label="Disable default User-Agent on new requests"
+            label="Disable default User-Agent"
             setting="disableAppVersionUserAgent"
-            help="If checked, disables adding the default User-Agent header on newly created requests."
+            help="If checked, new requests are created without the default User-Agent header, and requests without that header are sent without one."
           />
         </div>
       </div>
