@@ -132,6 +132,9 @@ export function toBytes(data: unknown, encoding?: string): Uint8Array {
 // ---------------------------------------------------------------------------
 
 const MAX_CACHE_ENTRIES = 64;
+const MAX_CACHE_BYTES = 16 * 1024 * 1024;
+/** Kept at any size: the body and timeline of the open response, which are read right after loading. */
+const MIN_CACHE_ENTRIES = 4;
 const fileCache = new Map<string, Uint8Array>();
 const knownDirs = new Set<string>();
 
@@ -147,9 +150,12 @@ export const cache = {
   set(path: string, data: Uint8Array) {
     fileCache.delete(path);
     fileCache.set(path, data);
-    while (fileCache.size > MAX_CACHE_ENTRIES) {
-      const oldest = fileCache.keys().next().value as string;
+    let bytes = 0;
+    fileCache.forEach(file => bytes += file.length);
+    while (fileCache.size > MAX_CACHE_ENTRIES || (bytes > MAX_CACHE_BYTES && fileCache.size > MIN_CACHE_ENTRIES)) {
+      const [oldest, file] = fileCache.entries().next().value as [string, Uint8Array];
       fileCache.delete(oldest);
+      bytes -= file.length;
     }
   },
   append(path: string, data: Uint8Array) {
@@ -202,6 +208,7 @@ function syncRequest(op: string, args: Record<string, unknown>, body?: Uint8Arra
   const xhr = new XMLHttpRequest();
   xhr.open('POST', SYNC_BASE + op, false);
   xhr.overrideMimeType('text/plain; charset=x-user-defined');
+  xhr.setRequestHeader('x-token', cometaEnv.fsToken ?? '');
   xhr.setRequestHeader('x-args', encodeURIComponent(JSON.stringify(args)));
   try {
     xhr.send(body ? new Blob([body]) : null);

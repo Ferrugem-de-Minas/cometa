@@ -3,7 +3,6 @@ import type { RequestContext } from 'insomnia-sdk';
 import type { CurlRequestOptions, CurlRequestOutput } from '../main/network/libcurl-promise';
 import type { CookieJar } from '../models/cookie-jar';
 import type { Request } from '../models/request';
-import { runScript as nodejsRunScript } from '../scriptExecutor';
 
 const cancelRequestFunctionMap = new Map<string, () => void>();
 
@@ -52,7 +51,8 @@ export const cancellableRunScript = async (options: { script: string; context: R
   try {
     const result = await cancellablePromise({
       signal: controller.signal,
-      fn: process.type === 'renderer' ? window.main.hiddenBrowserWindow.runScript(options) : nodejsRunScript(options),
+      // Loaded on demand: it brings every library that scripts can use.
+      fn: process.type === 'renderer' ? window.main.hiddenBrowserWindow.runScript(options) : import('../scriptExecutor').then(({ runScript }) => runScript(options)),
     });
 
     return result as {

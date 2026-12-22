@@ -1,21 +1,11 @@
-import { Differ, Viewer } from 'json-diff-kit';
-import React, { forwardRef, useCallback, useImperativeHandle, useState } from 'react';
+import React, { forwardRef, lazy, Suspense, useCallback, useImperativeHandle, useState } from 'react';
 import { Button, Dialog, Form, GridList, GridListItem, Heading, Modal, ModalOverlay, Radio, RadioGroup } from 'react-aria-components';
 
 import type { MergeConflict } from '../../../sync/types';
 import { SegmentEvent } from '../../analytics';
 import { Icon } from '../icon';
 
-const differ = new Differ({
-  detectCircular: true,
-  maxDepth: Infinity,
-  showModifications: true,
-  arrayDiffMethod: 'lcs',
-});
-
-function getDiff(conflict: MergeConflict) {
-  return differ.diff(conflict.mineBlobContent, conflict.theirsBlobContent);
-}
+const DiffView = lazy(() => import('../diff-view'));
 
 export interface SyncMergeModalOptions {
   conflicts?: MergeConflict[];
@@ -199,11 +189,9 @@ export const SyncMergeModal = forwardRef<SyncMergeModalHandle>((_, ref) => {
                     <div
                       className='bg-[--hl-xs] rounded-sm p-2 flex-1 overflow-y-auto text-[--color-font]'
                     >
-                      <Viewer
-                        diff={getDiff(selectedConflict)}
-                        hideUnchangedLines
-                        className='diff-viewer'
-                      />
+                      <Suspense fallback={null}>
+                        <DiffView before={selectedConflict.mineBlobContent} after={selectedConflict.theirsBlobContent} />
+                      </Suspense>
                     </div>
                   </div> : <div className='p-2 h-full flex flex-col gap-4 items-center justify-center'>
                     <Heading className='font-semibold flex justify-center items-center gap-2 text-4xl text-[--hl-md]'>

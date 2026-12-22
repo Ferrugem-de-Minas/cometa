@@ -1,38 +1,33 @@
-import React, { type FC, useEffect, useRef } from 'react';
+import React, { type FC, useMemo } from 'react';
 
 interface Props {
   body: string;
   url: string;
-  webpreferences: string;
 }
-export const ResponseWebView: FC<Props> = ({ webpreferences, body, url }) => {
-  const webviewRef = useRef<Electron.WebviewTag>(null);
 
-  useEffect(() => {
-    const webview = webviewRef.current;
-    const handleDOMReady = () => {
-      if (webview) {
-        webview.removeEventListener('dom-ready', handleDOMReady);
-        const bodyWithBase = body.replace('<head>', `<head><base href="${url}">`);
-        webview.loadURL(`data:text/html; charset=utf-8,${encodeURIComponent(bodyWithBase)}`);
-      }
-    };
-    if (webview) {
-      webview.addEventListener('dom-ready', handleDOMReady);
-    }
-    return () => {
-      if (webview) {
-        webview.removeEventListener('dom-ready', handleDOMReady);
-      }
-    };
-  }, [body, url]);
+/** Makes relative addresses of the page point to the server it came from. */
+export function withBase(body: string, url: string) {
+  const base = `<base href="${url.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`;
+  // Before <html> or <head> the browser would ignore the doctype or open a second <head>.
+  const tag = /<head(\s[^>]*)?>/i.exec(body) || /<html(\s[^>]*)?>/i.exec(body) || /<!doctype[^>]*>/i.exec(body);
+  const at = tag ? tag.index + tag[0].length : 0;
+  return body.slice(0, at) + base + body.slice(at);
+}
+
+/**
+ * Cometa: upstream used Electron's <webview>, which does not exist here. The empty sandbox keeps the
+ * page away from the app, its files and its storage, and does not run its scripts.
+ */
+export const ResponseWebView: FC<Props> = ({ body, url }) => {
+  const html = useMemo(() => withBase(body, url), [body, url]);
   return (
-    <webview
+    <iframe
       data-testid="ResponseWebView"
-      ref={webviewRef}
-      src="about:blank"
-      // eslint-disable-next-line react/no-unknown-property
-      webpreferences={webpreferences}
+      title="Response preview"
+      className="w-full h-full border-0 bg-white"
+      sandbox=""
+      referrerPolicy="no-referrer"
+      srcDoc={html}
     />
   );
 };

@@ -63,6 +63,7 @@ fn env_script(app: &tauri::AppHandle, mock_url: &str) -> String {
         "sep": std::path::MAIN_SEPARATOR.to_string(),
         "debug": std::env::var("COMETA_DEBUG").is_ok(),
         "mockServerUrl": mock_url,
+        "fsToken": fs::sync_token(),
     });
     format!("window.__COMETA_ENV__ = {env};")
 }

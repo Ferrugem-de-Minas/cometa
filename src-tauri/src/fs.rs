@@ -220,6 +220,13 @@ pub async fn fs_meta(op: String, args: Value) -> Result<Value, String> {
 // Sync channel: cfs://localhost/<op>  (x-args header = JSON)
 // ---------------------------------------------------------------------------
 
+/// Secret of this run, given only to the main page. Any page can request `cfs://`, including the
+/// HTML of a response shown in the preview; without the secret it gets nothing.
+pub fn sync_token() -> &'static str {
+    static TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TOKEN.get_or_init(|| uuid::Uuid::new_v4().to_string())
+}
+
 pub fn handle_sync(request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
     if request.method() == tauri::http::Method::OPTIONS {
         return tauri::http::Response::builder()
@@ -229,6 +236,9 @@ pub fn handle_sync(request: tauri::http::Request<Vec<u8>>) -> tauri::http::Respo
             .header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
             .body(vec![])
             .unwrap();
+    }
+    if request.headers().get("x-token").and_then(|v| v.to_str().ok()) != Some(sync_token()) {
+        return tauri::http::Response::builder().status(403).body(vec![]).unwrap();
     }
     let op = request.uri().path().trim_start_matches('/').to_string();
     let args: Value = request
@@ -256,5 +266,26 @@ pub fn handle_sync(request: tauri::http::Request<Vec<u8>>) -> tauri::http::Respo
     match result {
         Ok(body) => builder.status(200).body(body).unwrap(),
         Err(err) => builder.status(500).body(err.into_bytes()).unwrap(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exists(token: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+        let mut request = tauri::http::Request::builder().method("POST").uri("cfs://localhost/exists").header("x-args", r#"{"path":"/"}"#);
+        if let Some(token) = token {
+            request = request.header("x-token", token);
+        }
+        handle_sync(request.body(vec![]).unwrap())
+    }
+
+    #[test]
+    fn sync_channel_needs_the_token() {
+        assert_eq!(exists(None).status(), 403);
+        assert_eq!(exists(Some("wrong")).status(), 403);
+        let ok = exists(Some(sync_token()));
+        assert_eq!((ok.status().as_u16(), ok.body().as_slice()), (200, b"true".as_slice()));
     }
 }

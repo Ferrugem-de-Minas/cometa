@@ -73,8 +73,8 @@ export const loader: LoaderFunction = async ({ params }): Promise<RequestLoaderD
   if (!activeRequest) {
     throw redirect(`/organization/${organizationId}/project/${projectId}/workspace/${workspaceId}/debug`);
   }
-  const activeWorkspaceMeta = await models.workspaceMeta.getByParentId(workspaceId);
-  invariant(activeWorkspaceMeta, 'Active workspace meta not found');
+  // Cometa: this loader runs together with the one of the workspace, which may not have created it yet.
+  const activeWorkspaceMeta = await models.workspaceMeta.getOrCreateByParentId(workspaceId);
   // NOTE: loaders shouldnt mutate data, this should be moved somewhere else
   await models.workspaceMeta.updateByParentId(workspaceId, { activeRequestId: requestId });
   if (isGrpcRequestId(requestId)) {

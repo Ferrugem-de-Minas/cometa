@@ -245,11 +245,6 @@ table th {
   font-size: var(--font-size-xs);
   padding-bottom: var(--padding-xxs);
 }
-webview {
-  height: 100%;
-  width: 100%;
-  background-color: #fff;
-}
 table.table--fancy {
   width: 100%;
 }

@@ -1,6 +1,6 @@
 import appConfig from '../../config/config.json';
-import { version } from '../../package.json';
 import type { MockServer } from '../models/mock-server';
+import { cometaEnv } from '../tauri/env';
 import type { KeyCombination } from './settings';
 
 // Vite is filtering out process.env variables that are not prefixed with VITE_.
@@ -17,7 +17,7 @@ export const getSkipOnboarding = () => env.INSOMNIA_SKIP_ONBOARDING;
 export const getInsomniaSession = () => env.INSOMNIA_SESSION;
 export const getInsomniaSecretKey = () => env.INSOMNIA_SECRET_KEY;
 export const getInsomniaPublicKey = () => env.INSOMNIA_PUBLIC_KEY;
-export const getAppVersion = () => version;
+export const getAppVersion = () => cometaEnv.version;
 export const getProductName = () => appConfig.productName;
 export const getAppDefaultTheme = () => appConfig.theme;
 export const getAppDefaultLightTheme = () => appConfig.lightTheme;

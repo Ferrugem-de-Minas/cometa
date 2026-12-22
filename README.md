@@ -4,13 +4,14 @@
 
 A desktop API client made with **Tauri 2 + Rust**, built from the code of
 **Insomnia 10.3.0** (December 2024, Apache 2.0 license). The interface is Insomnia's, with its own name,
-logo and theme; everything that ran on Electron/Node in Insomnia now runs in Rust.
+logo and theme. Electron is gone: networking, files, mock servers and updates run in Rust, while the
+interface, the database, templates, scripts and plugins are still JavaScript, in the system's web view.
 
 Everything is saved on your computer. There is no account, login or cloud.
 
-> **Light on memory: Cometa uses about 210 MB of RAM.**
-> No Electron and no bundled Chromium: the window uses the WebKit that Linux already has, and the rest runs in Rust.
-> Measured on Ubuntu 24.04 after 11 hours open, adding up every process of the app (PSS).
+> **No Electron and no bundled Chromium.** The window uses the WebKit that Linux already has. The interface
+> takes about 230 MB when it opens and 360 MB after going through 40 requests (PSS plus swap, on Ubuntu 24.04,
+> in a collection with 635 requests).
 
 The interface is in English. The parts added by Cometa (the Claude panel, confirmations and updates)
 appear in Portuguese when the system is in Portuguese.
@@ -45,6 +46,8 @@ appear in Portuguese when the system is in Portuguese.
   buttons depended on Kong's OAuth apps and were removed; for GitHub
   or GitLab, use a personal access token.
 - Plugins run inside the app window. Plugins that depend on native Node modules don't work.
+- The HTML preview of a response does not run scripts or load external style sheets, and PDFs open in the
+  system's PDF reader.
 
 ## Using it from the terminal (MCP)
 
@@ -108,7 +111,7 @@ The version number is the `<major>.<minor>` from `tauri.conf.json` plus the work
 The data is stored in the app's folder (`%APPDATA%\app.cometa.desktop` on Windows,
 `~/Library/Application Support/app.cometa.desktop` on macOS, `~/.local/share/app.cometa.desktop`
 on Linux). The database format is the same as Insomnia's (`insomnia.*.db`), and a backup is made in
-`backups/<version>` the first time each version is opened.
+`backups/<version>` the first time each version is opened. The 10 most recent ones are kept.
 
 ## How the code is organized
 

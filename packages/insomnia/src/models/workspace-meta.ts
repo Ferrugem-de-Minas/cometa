@@ -77,9 +77,18 @@ export async function getByGitRepositoryId(gitRepositoryId: string) {
   return db.getWhere<WorkspaceMeta>(type, { gitRepositoryId });
 }
 
-export async function getOrCreateByParentId(parentId: string) {
-  const doc = await getByParentId(parentId);
-  return doc || create({ parentId });
+const creating = new Map<string, Promise<WorkspaceMeta>>();
+
+/** The route loaders run at the same time, so those that ask together get the same document. */
+export function getOrCreateByParentId(parentId: string): Promise<WorkspaceMeta> {
+  let pending = creating.get(parentId);
+  if (!pending) {
+    pending = getByParentId(parentId)
+      .then(doc => doc || create({ parentId }))
+      .finally(() => creating.delete(parentId));
+    creating.set(parentId, pending);
+  }
+  return pending;
 }
 
 export function all() {

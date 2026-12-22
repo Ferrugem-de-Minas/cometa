@@ -1,4 +1,3 @@
-import highlight from 'highlight.js/lib/common';
 import React, { type FC, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { markdownToHTML } from '../../common/markdown-to-html';
@@ -37,10 +36,11 @@ export const MarkdownPreview: FC<Props> = ({ markdown, heading }) => {
     if (!divRef.current) {
       return;
     }
-    for (const block of divRef.current.querySelectorAll('pre > code')) {
-      if (block instanceof HTMLElement) {
-        highlight.highlightElement(block);
-      }
+    const blocks = divRef.current.querySelectorAll<HTMLElement>('pre > code');
+    if (blocks.length) {
+      import('highlight.js/lib/common').then(({ default: highlight }) => {
+        blocks.forEach(block => block.isConnected && highlight.highlightElement(block));
+      });
     }
     for (const a of divRef.current.querySelectorAll('a')) {
       a.title = `Open ${a.getAttribute('href')} in browser`;

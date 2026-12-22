@@ -1,7 +1,6 @@
 import 'json-diff-kit/dist/viewer.css';
 
-import { Differ, Viewer } from 'json-diff-kit';
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Button, Dialog, GridList, GridListItem, Heading, Label, Modal, ModalOverlay, TextArea, TextField, Tooltip, TooltipTrigger } from 'react-aria-components';
 import { useFetcher, useParams } from 'react-router-dom';
 
@@ -16,14 +15,9 @@ interface Props {
   onClose: () => void;
 }
 
-const differ = new Differ({
-  detectCircular: true,
-  maxDepth: Infinity,
-  showModifications: true,
-  arrayDiffMethod: 'lcs',
-});
+const DiffView = lazy(() => import('../diff-view'));
 
-function getDiff(previewDiffItem: StageEntry) {
+function getVersions(previewDiffItem: StageEntry) {
   let previousContent = null;
   let content = null;
 
@@ -39,7 +33,7 @@ function getDiff(previewDiffItem: StageEntry) {
     console.error('Failed to parse blob content', err);
   }
 
-  return differ.diff(previousContent, content);
+  return { before: previousContent, after: content };
 }
 
 function getModelTypeById(id: string) {
@@ -316,12 +310,9 @@ export const SyncStagingModal = ({ onClose, status, syncItems }: Props) => {
                     <div
                       className='bg-[--hl-xs] rounded-sm p-2 flex-1 overflow-y-auto text-[--color-font]'
                     >
-                      <Viewer
-                        diff={getDiff(previewDiffItem)}
-                        hideUnchangedLines
-                        highlightInlineDiff
-                        className='diff-viewer'
-                      />
+                      <Suspense fallback={null}>
+                        <DiffView {...getVersions(previewDiffItem)} highlightInlineDiff />
+                      </Suspense>
                     </div>
                   )}
                 </div> : <div className='p-2 h-full flex flex-col gap-4 items-center justify-center'>

@@ -3,7 +3,27 @@
  * (script-host.html) and sends it scripts to execute.
  */
 import { tr } from '../../common/i18n';
+
+/**
+ * The page has its own copy of every library that scripts can use, so it is closed when no script
+ * runs for a while. Opening it again takes a fraction of a second.
+ */
+const IDLE_MILLIS = 60_000;
+
 let frameReady: Promise<HTMLIFrameElement> | null = null;
+let running = 0;
+let idle: ReturnType<typeof setTimeout> | undefined;
+
+function closeWhenIdle() {
+  clearTimeout(idle);
+  idle = setTimeout(async () => {
+    const frame = frameReady;
+    if (running === 0 && frame) {
+      frameReady = null;
+      (await frame).remove();
+    }
+  }, IDLE_MILLIS);
+}
 
 function getFrame(): Promise<HTMLIFrameElement> {
   if (frameReady) return frameReady;
@@ -30,14 +50,21 @@ function getFrame(): Promise<HTMLIFrameElement> {
 }
 
 export async function runScriptInHiddenFrame(options: any): Promise<any> {
-  const iframe = await getFrame();
-  return new Promise((resolve, reject) => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = event => {
-      channel.port1.close();
-      if (event.data?.error) reject(new Error(event.data.error));
-      else resolve(event.data);
-    };
-    iframe.contentWindow!.postMessage({ type: 'cometa-run-script', options }, '*', [channel.port2]);
-  });
+  running++;
+  clearTimeout(idle);
+  try {
+    const iframe = await getFrame();
+    return await new Promise((resolve, reject) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = event => {
+        channel.port1.close();
+        if (event.data?.error) reject(new Error(event.data.error));
+        else resolve(event.data);
+      };
+      iframe.contentWindow!.postMessage({ type: 'cometa-run-script', options }, '*', [channel.port2]);
+    });
+  } finally {
+    running--;
+    closeWhenIdle();
+  }
 }

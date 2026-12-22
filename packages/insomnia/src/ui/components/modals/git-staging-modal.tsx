@@ -1,5 +1,4 @@
-import { Differ, Viewer } from 'json-diff-kit';
-import React, { type FC, useEffect } from 'react';
+import React, { type FC, lazy, Suspense, useEffect } from 'react';
 import { Button, Dialog, GridList, GridListItem, Heading, Label, Modal, ModalOverlay, TextArea, TextField, Tooltip, TooltipTrigger } from 'react-aria-components';
 import { useFetcher, useParams } from 'react-router-dom';
 
@@ -7,14 +6,9 @@ import type { GitChangesLoaderData, GitDiffResult } from '../../routes/git-actio
 import { Icon } from '../icon';
 import { showAlert } from '.';
 
-const differ = new Differ({
-  detectCircular: true,
-  maxDepth: Infinity,
-  showModifications: true,
-  arrayDiffMethod: 'lcs',
-});
+const DiffView = lazy(() => import('../diff-view'));
 
-function getDiff(previewDiffItem: {
+function getVersions(previewDiffItem: {
   before: string;
   after: string;
 }) {
@@ -33,7 +27,7 @@ function getDiff(previewDiffItem: {
     // Nothing to do
   }
 
-  return differ.diff(prev, next);
+  return { before: prev, after: next };
 }
 
 function getPreviewItemName(previewDiffItem: {
@@ -476,12 +470,9 @@ export const GitStagingModal: FC<{ onClose: () => void }> = ({
                     <div
                       className='bg-[--hl-xs] rounded-sm p-2 flex-1 overflow-y-auto text-[--color-font]'
                     >
-                      <Viewer
-                        diff={getDiff(previewDiffItem)}
-                        hideUnchangedLines
-                        highlightInlineDiff
-                        className='diff-viewer'
-                      />
+                      <Suspense fallback={null}>
+                        <DiffView {...getVersions(previewDiffItem)} highlightInlineDiff />
+                      </Suspense>
                     </div>
                   )}
                 </div> : <div className='p-2 h-full flex flex-col gap-4 items-center justify-center'>

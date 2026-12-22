@@ -27,15 +27,15 @@ import { applyColorScheme } from '../plugins/misc';
 import { invariant } from '../utils/invariant';
 import { getInitialEntry } from '../utils/router';
 import { AppLoadingIndicator } from './components/app-loading-indicator';
-import Auth from './routes/auth';
 import Authorize from './routes/auth.authorize';
-import Login from './routes/auth.login';
 import { ErrorRoute } from './routes/error';
-import Onboarding from './routes/onboarding';
-import { Migrate } from './routes/onboarding.migrate';
 import Root from './routes/root';
 import { initializeSentry } from './sentry';
 
+const Auth = lazy(() => import('./routes/auth'));
+const Login = lazy(() => import('./routes/auth.login'));
+const Onboarding = lazy(() => import('./routes/onboarding'));
+const Migrate = lazy(() => import('./routes/onboarding.migrate').then(m => ({ default: m.Migrate })));
 const Organization = lazy(() => import('./routes/organization'));
 const Project = lazy(() => import('./routes/project'));
 const Workspace = lazy(() => import('./routes/workspace'));
@@ -115,14 +115,14 @@ async function renderApp() {
         children: [
           {
             path: 'onboarding/*',
-            element: <Onboarding />,
+            element: <Suspense fallback={<AppLoadingIndicator />}><Onboarding /></Suspense>,
             errorElement: <ErrorRoute />,
           },
           {
             path: 'onboarding/migrate',
             loader: async (...args) => (await import('./routes/onboarding.migrate')).loader(...args),
             action: async (...args) => (await import('./routes/onboarding.migrate')).action(...args),
-            element: <Migrate />,
+            element: <Suspense fallback={<AppLoadingIndicator />}><Migrate /></Suspense>,
           },
           {
             path: 'commands',
@@ -1110,15 +1110,13 @@ async function renderApp() {
           },
           {
             path: 'auth',
-            element: <Suspense fallback={<AppLoadingIndicator />}>
-              <Auth />
-            </Suspense>,
+            element: <Suspense fallback={<AppLoadingIndicator />}><Auth /></Suspense>,
             errorElement: <ErrorRoute defaultMessage='A temporarily unexpected error occurred, please reload to try again' />,
             children: [
               {
                 path: 'login',
                 action: async (...args) => (await import('./routes/auth.login')).action(...args),
-                element: <Login />,
+                element: <Suspense fallback={<AppLoadingIndicator />}><Login /></Suspense>,
               },
               {
                 path: 'logout',

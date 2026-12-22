@@ -2,6 +2,8 @@
  * Values injected by the Rust side (initialization script) before any page
  * script runs. They replace Electron's synchronous app.getPath() & co.
  */
+import { version } from '../../package.json';
+
 export interface CometaEnv {
   userData: string;
   home: string;
@@ -12,8 +14,11 @@ export interface CometaEnv {
   appPath: string;
   platform: 'darwin' | 'win32' | 'linux';
   arch: string;
+  /** The installed version. The one in package.json never changes: the CI only sets Tauri's. */
   version: string;
   sep: string;
+  /** Proves to Rust that a `cfs` request comes from the app, not from a page shown in a preview. */
+  fsToken?: string;
   /** Base URL of the built-in mock server (src-tauri/src/mock.rs). */
   mockServerUrl?: string;
 }
@@ -34,7 +39,7 @@ const fallback: CometaEnv = {
   appPath: '/',
   platform: 'linux',
   arch: 'x64',
-  version: '0.0.0',
+  version,
   sep: '/',
 };
 

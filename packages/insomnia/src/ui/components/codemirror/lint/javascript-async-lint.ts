@@ -4,7 +4,7 @@
 //
 // The major modifications are marked in comments starting with "CHANGED ---"
 import CodeMirror from 'codemirror';
-import { JSHINT, type LintError, type LintOptions } from 'jshint';
+import type { LintError, LintOptions } from 'jshint';
 CodeMirror.registerHelper('lint', 'javascript', validator);
 
 interface ValidationError {
@@ -14,7 +14,9 @@ interface ValidationError {
   to: CodeMirror.Position;
 }
 
-function validator(text: string, options: LintOptions): ValidationError[] {
+// CHANGED: JSHint is large, so it is only loaded when there is a script to check.
+async function validator(text: string, options: LintOptions): Promise<ValidationError[]> {
+  const { JSHINT } = await import('jshint');
   if (!options.indent) {
     // JSHint error.character actually is a column index, this fixes underlining on lines using tabs for indentation
     options.indent = 1;

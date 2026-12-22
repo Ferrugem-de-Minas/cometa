@@ -1,4 +1,4 @@
-import React, { type FC, useRef, useState } from 'react';
+import React, { type FC, lazy, Suspense, useRef, useState } from 'react';
 import { Heading, Tab, TabList, TabPanel, Tabs, ToggleButton } from 'react-aria-components';
 import { useRouteLoaderData } from 'react-router-dom';
 
@@ -14,11 +14,12 @@ import { EnvironmentEditor, type EnvironmentEditorHandle } from '../editors/envi
 import { EnvironmentKVEditor } from '../editors/environment-key-value-editor/key-value-editor';
 import { handleToggleEnvironmentType } from '../editors/environment-utils';
 import { RequestHeadersEditor } from '../editors/request-headers-editor';
-import { RequestScriptEditor } from '../editors/request-script-editor';
 import { ErrorBoundary } from '../error-boundary';
 import { Icon } from '../icon';
 import { MarkdownEditor } from '../markdown-editor';
 import { RequestGroupSettingsModal } from '../modals/request-group-settings-modal';
+
+const RequestScriptEditor = lazy(() => import('../editors/request-script-editor').then(m => ({ default: m.RequestScriptEditor })));
 
 export const RequestGroupPane: FC<{ settings: Settings }> = ({ settings }) => {
   const { activeRequestGroup } = useRouteLoaderData('request-group/:requestGroupId') as RequestGroupLoaderData;
@@ -170,12 +171,14 @@ export const RequestGroupPane: FC<{ settings: Settings }> = ({ settings }) => {
                 key={uniqueKey}
                 errorClassName="tall wide vertically-align font-error pad text-center"
               >
-                <RequestScriptEditor
-                  uniquenessKey={`${activeRequestGroup._id}:pre-request-script`}
-                  defaultValue={activeRequestGroup.preRequestScript || ''}
-                  onChange={preRequestScript => patchRequestGroup(activeRequestGroup._id, { preRequestScript })}
-                  settings={settings}
-                />
+                <Suspense fallback={null}>
+                  <RequestScriptEditor
+                    uniquenessKey={`${activeRequestGroup._id}:pre-request-script`}
+                    defaultValue={activeRequestGroup.preRequestScript || ''}
+                    onChange={preRequestScript => patchRequestGroup(activeRequestGroup._id, { preRequestScript })}
+                    settings={settings}
+                  />
+                </Suspense>
               </ErrorBoundary>
             </TabPanel>
             <TabPanel className="w-full flex-1" id="after-response">
@@ -183,12 +186,14 @@ export const RequestGroupPane: FC<{ settings: Settings }> = ({ settings }) => {
                 key={uniqueKey}
                 errorClassName="tall wide vertically-align font-error pad text-center"
               >
-                <RequestScriptEditor
-                  uniquenessKey={`${activeRequestGroup._id}:after-response-script`}
-                  defaultValue={activeRequestGroup.afterResponseScript || ''}
-                  onChange={afterResponseScript => patchRequestGroup(activeRequestGroup._id, { afterResponseScript })}
-                  settings={settings}
-                />
+                <Suspense fallback={null}>
+                  <RequestScriptEditor
+                    uniquenessKey={`${activeRequestGroup._id}:after-response-script`}
+                    defaultValue={activeRequestGroup.afterResponseScript || ''}
+                    onChange={afterResponseScript => patchRequestGroup(activeRequestGroup._id, { afterResponseScript })}
+                    settings={settings}
+                  />
+                </Suspense>
               </ErrorBoundary>
             </TabPanel>
           </Tabs>

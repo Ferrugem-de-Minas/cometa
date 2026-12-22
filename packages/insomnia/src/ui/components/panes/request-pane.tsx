@@ -1,4 +1,4 @@
-import React, { type FC, Fragment, useState } from 'react';
+import React, { type FC, Fragment, lazy, Suspense, useState } from 'react';
 import { Button, Heading, Tab, TabList, TabPanel, Tabs, ToggleButton } from 'react-aria-components';
 import { useParams, useRouteLoaderData } from 'react-router-dom';
 import { useLocalStorage } from 'react-use';
@@ -19,7 +19,6 @@ import { AuthWrapper } from '../editors/auth/auth-wrapper';
 import { BodyEditor } from '../editors/body/body-editor';
 import { readOnlyHttpPairs, RequestHeadersEditor } from '../editors/request-headers-editor';
 import { RequestParametersEditor } from '../editors/request-parameters-editor';
-import { RequestScriptEditor } from '../editors/request-script-editor';
 import { ErrorBoundary } from '../error-boundary';
 import { Icon } from '../icon';
 import { MarkdownEditor } from '../markdown-editor';
@@ -28,6 +27,8 @@ import { RenderedQueryString } from '../rendered-query-string';
 import { RequestUrlBar } from '../request-url-bar';
 import { Pane, PaneHeader } from './pane';
 import { PlaceholderRequestPane } from './placeholder-request-pane';
+
+const RequestScriptEditor = lazy(() => import('../editors/request-script-editor').then(m => ({ default: m.RequestScriptEditor })));
 
 interface Props {
   environmentId: string;
@@ -355,12 +356,14 @@ export const RequestPane: FC<Props> = ({
                 key={uniqueKey}
                 errorClassName="tall wide vertically-align font-error pad text-center"
               >
-                <RequestScriptEditor
-                  uniquenessKey={`${activeRequest._id}:pre-request-script`}
-                  defaultValue={activeRequest.preRequestScript || ''}
-                  onChange={preRequestScript => patchRequest(requestId, { preRequestScript })}
-                  settings={settings}
-                />
+                <Suspense fallback={null}>
+                  <RequestScriptEditor
+                    uniquenessKey={`${activeRequest._id}:pre-request-script`}
+                    defaultValue={activeRequest.preRequestScript || ''}
+                    onChange={preRequestScript => patchRequest(requestId, { preRequestScript })}
+                    settings={settings}
+                  />
+                </Suspense>
               </ErrorBoundary>
             </TabPanel>
             <TabPanel className="w-full flex-1" id="after-response">
@@ -368,12 +371,14 @@ export const RequestPane: FC<Props> = ({
                 key={uniqueKey}
                 errorClassName="tall wide vertically-align font-error pad text-center"
               >
-                <RequestScriptEditor
-                  uniquenessKey={`${activeRequest._id}:after-response-script`}
-                  defaultValue={activeRequest.afterResponseScript || ''}
-                  onChange={afterResponseScript => patchRequest(requestId, { afterResponseScript })}
-                  settings={settings}
-                />
+                <Suspense fallback={null}>
+                  <RequestScriptEditor
+                    uniquenessKey={`${activeRequest._id}:after-response-script`}
+                    defaultValue={activeRequest.afterResponseScript || ''}
+                    onChange={afterResponseScript => patchRequest(requestId, { afterResponseScript })}
+                    settings={settings}
+                  />
+                </Suspense>
               </ErrorBoundary>
             </TabPanel>
           </Tabs>

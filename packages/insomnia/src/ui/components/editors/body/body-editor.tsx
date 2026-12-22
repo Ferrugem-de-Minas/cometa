@@ -1,6 +1,6 @@
 import clone from 'clone';
 import { lookup } from 'mime-types';
-import React, { type FC, useCallback } from 'react';
+import React, { type FC, lazy, Suspense, useCallback } from 'react';
 import { Toolbar } from 'react-aria-components';
 import { useParams } from 'react-router-dom';
 
@@ -27,9 +27,10 @@ import { EmptyStatePane } from '../../panes/empty-state-pane';
 import { SvgIcon } from '../../svg-icon';
 import { FileEditor } from './file-editor';
 import { FormEditor } from './form-editor';
-import { GraphQLEditor } from './graph-ql-editor';
 import { RawEditor } from './raw-editor';
 import { UrlEncodedEditor } from './url-encoded-editor';
+
+const GraphQLEditor = lazy(() => import('./graph-ql-editor').then(m => ({ default: m.GraphQLEditor })));
 
 interface Props {
   request: Request;
@@ -118,7 +119,7 @@ export const BodyEditor: FC<Props> = ({
     } else if (mimeType === CONTENT_TYPE_FILE) {
       return <FileEditor key={uniqueKey} onChange={handleFileChange} path={fileName || ''} />;
     } else if (mimeType === CONTENT_TYPE_GRAPHQL) {
-      return <GraphQLEditor key={uniqueKey} uniquenessKey={uniqueKey} request={request} workspaceId={workspaceId} environmentId={environmentId} onChange={handleGraphQLChange} />;
+      return <Suspense fallback={null}><GraphQLEditor key={uniqueKey} uniquenessKey={uniqueKey} request={request} workspaceId={workspaceId} environmentId={environmentId} onChange={handleGraphQLChange} /></Suspense>;
     } else if (!isBodyEmpty) {
       const contentType = getContentTypeFromHeaders(request.headers) || mimeType;
       return <RawEditor uniquenessKey={uniqueKey} contentType={contentType || 'text/plain'} content={request.body.text || ''} onChange={handleRawChange} />;

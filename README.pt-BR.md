@@ -4,16 +4,17 @@
 
 Cliente de API para desktop feito com **Tauri 2 + Rust**, construído a partir do código do
 **Insomnia 10.3.0** (dezembro de 2024, licença Apache 2.0). A interface é a do Insomnia, com nome,
-logo e tema próprios; tudo o que no Insomnia rodava no Electron/Node agora roda em Rust.
+logo e tema próprios. O Electron saiu: rede, arquivos, mocks e atualizações rodam em Rust, enquanto a
+interface, o banco de dados, os templates, os scripts e os plugins continuam em JavaScript, no WebView do sistema.
 
 A interface é em inglês, como a do Insomnia. As partes próprias do Cometa aparecem em português quando o
 sistema está em português.
 
 Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 
-> **Leve na memória: o Cometa usa cerca de 210 MB de RAM.**
-> Sem Electron e sem Chromium embutido: a janela usa o WebKit que o Linux já tem, e o resto roda em Rust.
-> Medido no Ubuntu 24.04 depois de 11 horas aberto, somando todos os processos do app (PSS).
+> **Sem Electron e sem Chromium embutido.** A janela usa o WebKit que o Linux já tem. A interface ocupa cerca
+> de 230 MB ao abrir e 360 MB depois de passar por 40 requisições (PSS mais swap, no Ubuntu 24.04, em uma
+> coleção com 635 requisições).
 
 ## O que funciona
 
@@ -45,6 +46,8 @@ Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
   GitHub/GitLab do Insomnia dependiam dos aplicativos OAuth da Kong e foram retirados; para GitHub
   ou GitLab use um personal access token.
 - Plugins rodam dentro da janela do app. Plugins que dependem de módulos nativos do Node não funcionam.
+- A prévia em HTML de uma resposta não roda scripts nem carrega folhas de estilo externas, e PDFs abrem no
+  leitor de PDF do sistema.
 
 ## Uso pelo terminal (MCP)
 
@@ -109,7 +112,7 @@ O número da versão é o `<maior>.<menor>` do `tauri.conf.json` mais o número 
 Os dados ficam na pasta do app (`%APPDATA%\app.cometa.desktop` no Windows,
 `~/Library/Application Support/app.cometa.desktop` no macOS, `~/.local/share/app.cometa.desktop`
 no Linux). O formato dos bancos é o mesmo do Insomnia (`insomnia.*.db`), e um backup é feito em
-`backups/<versão>` na primeira abertura de cada versão.
+`backups/<versão>` na primeira abertura de cada versão. Ficam guardados os 10 mais recentes.
 
 ## Como o código está organizado
 

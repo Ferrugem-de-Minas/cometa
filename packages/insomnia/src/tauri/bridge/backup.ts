@@ -4,14 +4,21 @@
  */
 import path from 'path';
 
-import { version } from '../../../package.json';
-import { getPath } from '../env';
+import { cometaEnv, getPath } from '../env';
 import fs from '../shims/fs-promises';
+
+/** Every push publishes a version, so the oldest copies are removed. */
+const MAX_BACKUPS = 10;
+
+const isVersion = (name: string) => /^\d+\.\d+\.\d+$/.test(name);
+const newestFirst = (a: string, b: string) => b.localeCompare(a, 'en', { numeric: true });
 
 export async function backup() {
   try {
     const dataPath = getPath('userData');
-    const versionPath = path.join(dataPath, 'backups', version);
+    const backupsPath = path.join(dataPath, 'backups');
+    // The installed version, not the one in package.json, which is always the same.
+    const versionPath = path.join(backupsPath, cometaEnv.version);
     await fs.mkdir(versionPath, { recursive: true });
     // skip if backup already exists at version path
     const backupFiles = await fs.readdir(versionPath);
@@ -23,8 +30,15 @@ export async function backup() {
     await Promise.all(files.filter(file => file.endsWith('.db')).map(file =>
       fs.copyFile(path.join(dataPath, file), path.join(versionPath, file))));
     console.log('[main] Exported backup to:', versionPath);
+
+    // Only folders named after a version: anything else was put there by the user.
+    const old = (await fs.readdir(backupsPath) as string[])
+      .filter(name => isVersion(name) && name !== cometaEnv.version)
+      .sort(newestFirst)
+      .slice(MAX_BACKUPS - 1);
+    await Promise.all(old.map(name => fs.rm(path.join(backupsPath, name), { recursive: true, force: true })));
   } catch (err) {
-    console.log('[main] Error exporting backup:', err);
+    console.error('[main] Error exporting backup:', err);
   }
 }
 
