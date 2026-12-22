@@ -635,9 +635,11 @@ export async function getRenderedRequestAndContext(
   const renderedCookieJar = renderResult._cookieJar;
   renderedRequest.description = await render(description, renderContext, null, KEEP_ON_ERROR);
   const userAgentHeaders = request.headers.filter(h => h.name.toLowerCase() === 'user-agent');
-  const noUserAgents = userAgentHeaders.length === 0;
-  const allUserAgentHeadersDisabled = userAgentHeaders.every(h => h.disabled === true);
-  const suppressUserAgent = noUserAgents || allUserAgentHeadersDisabled;
+  // Like curl, a request without the header (e.g. pasted from a cURL command) still sends a default
+  // User-Agent: many firewalls answer 403 without one. Disabling the header, or the setting, removes it.
+  const suppressUserAgent = userAgentHeaders.length === 0
+    ? (await models.settings.getOrCreate()).disableAppVersionUserAgent
+    : userAgentHeaders.every(h => h.disabled === true);
   // Remove disabled params
   renderedRequest.parameters = renderedRequest.parameters.filter(p => !p.disabled);
   // Remove disabled headers

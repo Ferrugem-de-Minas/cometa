@@ -160,7 +160,7 @@ function requestToCurlOptions(req: string | Request | RequestOptions, settings: 
                     cookies: [],
                 },
                 cookies: [],
-                suppressUserAgent: finalReq.headers.map(
+                suppressUserAgent: finalReq.headers.filter(
                     h => h.key.toLowerCase() === 'user-agent' && h.disabled === true,
                     {},
                 ).length > 0,

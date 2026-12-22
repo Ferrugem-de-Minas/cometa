@@ -3,6 +3,7 @@ import fs from 'fs';
 import { join as pathJoin, resolve as pathResolve } from 'path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { version } from '../../../package.json';
 import {
   AUTH_AWS_IAM,
   AUTH_BASIC,
@@ -134,7 +135,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         PROXY: '',
         TIMEOUT_MS: 30000,
         URL: 'http://localhost/?foo%20bar=hello%26world',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -207,7 +208,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         PROXY: '',
         TIMEOUT_MS: 30000,
         URL: 'http://localhost/',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
      },
@@ -311,7 +312,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         PROXY: '',
         TIMEOUT_MS: 30000,
         URL: 'http://localhost/?foo%20bar=hello%26world',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -378,7 +379,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         TIMEOUT_MS: 30000,
         UPLOAD: 1,
         URL: 'http://localhost/',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -474,7 +475,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         TIMEOUT_MS: 30000,
         URL: 'http://localhost/',
         UPLOAD: 1,
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -518,7 +519,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         TIMEOUT_MS: 30000,
         URL: 'http://my/path',
         UNIX_SOCKET_PATH: '/my/socket',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -561,7 +562,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         PROXY: '',
         TIMEOUT_MS: 30000,
         URL: 'http://localhost:3000/foo/bar',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -604,7 +605,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         PROXY: '',
         TIMEOUT_MS: 30000,
         URL: 'http://unix:3000/my/path',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -649,7 +650,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         TIMEOUT_MS: 30000,
         NETRC: CurlNetrc.Required,
         URL: '',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -768,7 +769,7 @@ describe('sendCurlAndWriteTimeline()', () => {
         SSL_VERIFYPEER: 0, // should disable SSL
         TIMEOUT_MS: 30000,
         URL: 'http://localhost/?foo%20bar=hello%26world',
-        USERAGENT: '',
+        USERAGENT: `insomnia/${version}`,
         VERBOSE: true,
         SSL_OPTIONS: 'NativeCa',
       },
@@ -797,6 +798,26 @@ describe('sendCurlAndWriteTimeline()', () => {
     expect(getHttpVersion(HttpVersions.v3).curlHttpVersion).toBe(CurlHttpVersion.v3);
     expect(getHttpVersion(HttpVersions.default).curlHttpVersion).toBe(undefined);
     expect(getHttpVersion('blah').curlHttpVersion).toBe(undefined);
+  });
+});
+
+describe('suppressUserAgent', () => {
+  it.each([
+    { name: 'sends the default without the header', headers: [], hide: false, expected: false },
+    { name: 'sends nothing without the header when the setting hides it', headers: [], hide: true, expected: true },
+    { name: 'sends nothing when the header is disabled', headers: [{ name: 'user-agent', value: 'x', disabled: true }], hide: false, expected: true },
+    { name: 'keeps the header of the request', headers: [{ name: 'User-Agent', value: 'x' }], hide: true, expected: false },
+  ])('$name', async ({ headers, hide, expected }) => {
+    await models.project.all();
+    const workspace = await models.workspace.create();
+    const settings = await models.settings.getOrCreate();
+    await models.settings.update(settings, { disableAppVersionUserAgent: hide });
+    try {
+      const request = Object.assign(models.request.init(), { _id: 'req_ua', parentId: workspace._id, url: 'http://localhost', headers });
+      expect((await getRenderedRequest({ request })).suppressUserAgent).toBe(expected);
+    } finally {
+      await models.settings.update(settings, { disableAppVersionUserAgent: false });
+    }
   });
 });
 
