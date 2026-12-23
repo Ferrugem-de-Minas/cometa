@@ -13,8 +13,8 @@ sistema está em português.
 Tudo fica salvo no seu computador. Não há conta, login nem nuvem.
 
 > **Sem Electron e sem Chromium embutido.** A janela usa o WebKit que o Linux já tem. A interface ocupa cerca
-> de 230 MB ao abrir e 360 MB depois de passar por 40 requisições (PSS mais swap, no Ubuntu 24.04, em uma
-> coleção com 635 requisições).
+> de 230 MB ao abrir e 360 MB logo depois de passar por 40 requisições, e volta para cerca de 240 MB quando
+> fica parada (PSS mais swap, no Ubuntu 24.04, em uma coleção com 635 requisições).
 
 ## O que funciona
 

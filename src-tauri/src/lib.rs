@@ -11,6 +11,8 @@ mod githttp;
 mod grpc;
 mod background;
 pub mod mcp;
+#[cfg(target_os = "linux")]
+mod memory;
 mod mock;
 mod plugins;
 mod http;
@@ -121,6 +123,8 @@ pub fn run() {
             let mock = mock::start(mock_file);
             let mock_url = mock.url.clone();
             app.manage(mock);
+            #[cfg(target_os = "linux")]
+            memory::limit_page();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Cometa")
                 .background_color(background::load(&handle))

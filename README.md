@@ -10,8 +10,8 @@ interface, the database, templates, scripts and plugins are still JavaScript, in
 Everything is saved on your computer. There is no account, login or cloud.
 
 > **No Electron and no bundled Chromium.** The window uses the WebKit that Linux already has. The interface
-> takes about 230 MB when it opens and 360 MB after going through 40 requests (PSS plus swap, on Ubuntu 24.04,
-> in a collection with 635 requests).
+> takes about 230 MB when it opens and 360 MB right after going through 40 requests, then goes back to about
+> 240 MB when left idle (PSS plus swap, on Ubuntu 24.04, in a collection with 635 requests).
 
 The interface is in English. The parts added by Cometa (the Claude panel, confirmations and updates)
 appear in Portuguese when the system is in Portuguese.
